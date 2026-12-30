@@ -5,38 +5,54 @@ import random
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
-st.set_page_config(page_title="Pakadarpana", page_icon="🌿", layout="centered")
+st.set_page_config(page_title="Pakadarpana")
+SS = st.session_state
 
-GSHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
-BASE_URL = "https://docs.google.com/spreadsheets/d/"
-GSHEET_CSV_URL = BASE_URL + GSHEET_ID + "/export?format=csv"
+GID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
+B_URL = "https://docs.google.com/spreadsheets/d/"
+CSV_URL = B_URL + GID + "/export?format=csv"
 CDN = "https://lh3.googleusercontent.com/d/"
 
-IMG_HERO = CDN + "19CBz2Na-n1yzq5SR3iKS9G6cOJiBijZo=w1200"
-IMG_CARDAMOM = CDN + "18h2H1qnAQXTYu6ARMzH4HI0J1L2XFqAi=w800"
-IMG_PEPPER = CDN + "1i1tNJbDq4GNmUnMIcugblkv14rU-gmqf=w800"
-IMG_CINNAMON = CDN + "1vw3mJhK5JhJFkGBnABCA1RyZ-yd9FbDo=w800"
-IMG_CLOVE = CDN + "1KW8s_0GVe2ARpLQJYWGvL8nLkyLbhNrd=w800"
-IMG_COFFEE = CDN + "13MRt6n4w5vfF2H9PDTcYQu3ZPdsInl53=w800"
+I_HERO = CDN + "19CBz2Na-n1yzq5SR3iKS9G6cOJiBijZo=w1200"
+I_CARD = CDN + "18h2H1qnAQXTYu6ARMzH4HI0J1L2XFqAi=w800"
+I_PEPP = CDN + "1i1tNJbDq4GNmUnMIcugblkv14rU-gmqf=w800"
+I_CINN = CDN + "1vw3mJhK5JhJFkGBnABCA1RyZ-yd9FbDo=w800"
+I_CLOV = CDN + "1KW8s_0GVe2ARpLQJYWGvL8nLkyLbhNrd=w800"
+I_COFF = CDN + "13MRt6n4w5vfF2H9PDTcYQu3ZPdsInl53=w800"
 
 @st.cache_data(ttl=60)
 def fetch_sheet_lookup():
     lookup = []
     try:
-        df = pd.read_csv(GSHEET_CSV_URL).dropna(how="all")
-        cols = [str(c).strip() for c in df.columns if "unnamed" not in str(c).lower()]
-        rows = [cols] + df.values.tolist() if cols else df.values.tolist()
-        u_list = ["gm", "gms", "kg", "ml", "50g", "100g", "200g", "250g", "500g"]
+        df = pd.read_csv(CSV_URL).dropna(how="all")
+        cols = []
+        for c in df.columns:
+            cs = str(c).strip()
+            if "unnamed" not in cs.lower():
+                cols.append(cs)
+        rows = df.values.tolist()
+        if cols:
+            rows = [cols] + rows
+        u_l = ["gm", "kg", "50g", "100g", "200g", "250g"]
         for raw_row in rows:
-            vals = [str(v).strip() for v in raw_row if pd.notna(v)]
-            vals = [v for v in vals if v.lower() != "nan"]
+            vals = []
+            for v in raw_row:
+                if pd.notna(v):
+                    vs = str(v).strip()
+                    if vs.lower() != "nan":
+                        vals.append(vs)
             row_text = " ".join(vals).lower()
             nums = []
             weights = []
             for v in vals:
-                vc = v.replace("₹", "").replace("Rs.", "").replace("Rs", "")
-                vc = vc.replace(",", "").strip()
-                if any(u in vc.lower() for u in u_list):
+                vc = v.replace("₹", "").replace("Rs.", "")
+                vc = vc.replace("Rs", "").replace(",", "")
+                vc = vc.strip()
+                is_w = False
+                for u in u_l:
+                    if u in vc.lower():
+                        is_w = True
+                if is_w:
                     weights.append(vc)
                 else:
                     try:
@@ -54,24 +70,24 @@ def fetch_sheet_lookup():
         pass
     return lookup
 
-def find_from_sheet(lookup, kw, def_p, def_w, force_w=None):
+def find_row(lookup, kw, def_p, def_w, fw=None):
     price = def_p
-    weight = force_w if force_w else def_w
-    valid_w = [50, 100, 150, 200, 250, 500, 1000]
+    weight = fw if fw else def_w
+    vw = [50, 100, 150, 200, 250, 500, 1000]
     for item in lookup:
         if kw in item["text"]:
             if item["nums"]:
                 price = item["nums"][-1]
-            if not force_w and item["weights"]:
+            if not fw and item["weights"]:
                 weight = item["weights"][0]
-            elif not force_w and len(item["nums"]) >= 2:
+            elif not fw and len(item["nums"]) >= 2:
                 fn = int(item["nums"][0])
-                if fn in valid_w:
+                if fn in vw:
                     weight = str(fn) + "g"
             break
     return price, weight
 
-def make_blend(bid, label, price, weight):
+def mk_blend(bid, label, price, weight):
     b = dict()
     b["id"] = bid
     b["label"] = label
@@ -81,23 +97,26 @@ def make_blend(bid, label, price, weight):
 
 def get_catalog():
     lk = fetch_sheet_lookup()
-    p_pure, w_pure = find_from_sheet(lk, "pure", 280.0, "250g")
-    if p_pure == 280.0:
-        p_pure, w_pure = find_from_sheet(lk, "100", 280.0, "250g")
-    p_90, w_90 = find_from_sheet(lk, "90", 250.0, w_pure)
-    p_80, w_80 = find_from_sheet(lk, "80", 220.0, w_pure)
+    p_p, w_p = find_row(lk, "pure", 280.0, "250g")
+    if p_p == 280.0:
+        p_p, w_p = find_row(lk, "100", 280.0, "250g")
+    p_9, w_9 = find_row(lk, "90", 250.0, w_p)
+    p_8, w_8 = find_row(lk, "80", 220.0, w_p)
 
-    p_pep, w_pep = find_from_sheet(lk, "pepper", 150.0, "100g")
-    p_card, _ = find_from_sheet(lk, "cardamom", 350.0, "100g", "100g")
-    if p_card == 350.0:
-        p_card, _ = find_from_sheet(lk, "cardamon", 350.0, "100g", "100g")
-    p_cin, _ = find_from_sheet(lk, "cinnamon", 120.0, "100g", "100g")
-    p_clv, _ = find_from_sheet(lk, "clove", 130.0, "50g", "50g")
+    p_pep, w_pep = find_row(lk, "pepper", 150.0, "100g")
+    p_crd, _ = find_row(lk, "cardamom", 350.0, "100g", "100g")
+    if p_crd == 350.0:
+        p_crd, _ = find_row(lk, "cardamon", 350.0, "100g", "100g")
+    p_cin, _ = find_row(lk, "cinnamon", 120.0, "100g", "100g")
+    p_clv, _ = find_row(lk, "clove", 130.0, "50g", "50g")
 
     blends = []
-    blends.append(make_blend("COFFEE_PURE", "Pure Coffee", p_pure, w_pure))
-    blends.append(make_blend("COFFEE_90_10", "90% Coffee 10% Chicory", p_90, w_90))
-    blends.append(make_blend("COFFEE_80_20", "80% Coffee 20% Chicory", p_80, w_80))
+    l1 = "Pure Coffee"
+    l2 = "90% Coffee 10% Chicory"
+    l3 = "80% Coffee 20% Chicory"
+    blends.append(mk_blend("C_PURE", l1, p_p, w_p))
+    blends.append(mk_blend("C_90_10", l2, p_9, w_9))
+    blends.append(mk_blend("C_80_20", l3, p_8, w_8))
 
     items = []
 
@@ -105,12 +124,12 @@ def get_catalog():
     c1["id"] = "COFFEE"
     c1["is_coffee"] = True
     c1["name"] = "Estate Roasted Filter Coffee"
-    c1["weight"] = w_pure
-    c1["price"] = p_pure
+    c1["weight"] = w_p
+    c1["price"] = p_p
     c1["badge"] = "☕ Shade-Grown Estate Roast"
     c1["tag"] = "South Indian Artisanal Blend"
-    c1["desc"] = "Slow-roasted in small batches from highland beans for a rich decoction."
-    c1["img"] = IMG_COFFEE
+    c1["desc"] = "Slow-roasted highland beans for rich aroma."
+    c1["img"] = I_COFF
     c1["blends"] = blends
     items.append(c1)
 
@@ -122,8 +141,8 @@ def get_catalog():
     c2["price"] = p_pep
     c2["badge"] = "🔥 High-Piperine Harvest"
     c2["tag"] = "Sun-Dried Estate Black Gold"
-    c2["desc"] = "Vine-ripened and sun-dried to lock in a bold aroma and sharp heat."
-    c2["img"] = IMG_PEPPER
+    c2["desc"] = "Vine-ripened and sun-dried for bold heat."
+    c2["img"] = I_PEPP
     items.append(c2)
 
     c3 = dict()
@@ -131,11 +150,11 @@ def get_catalog():
     c3["is_coffee"] = False
     c3["name"] = "Cardamom"
     c3["weight"] = "100g"
-    c3["price"] = p_card
+    c3["price"] = p_crd
     c3["badge"] = "🏆 8mm+ Bold Export Grade"
     c3["tag"] = "Western Ghats Green Pods"
-    c3["desc"] = "Harvested from misty estates, bold green pods bursting with sweet oils."
-    c3["img"] = IMG_CARDAMOM
+    c3["desc"] = "Bold green pods bursting with sweet oils."
+    c3["img"] = I_CARD
     items.append(c3)
 
     c4 = dict()
@@ -146,8 +165,8 @@ def get_catalog():
     c4["price"] = p_cin
     c4["badge"] = "🌿 Pure Aromatic Bark"
     c4["tag"] = "Sweet & Fragrant Quills"
-    c4["desc"] = "Delicately hand-rolled quills with a warm sweet-spicy fragrance."
-    c4["img"] = IMG_CINNAMON
+    c4["desc"] = "Hand-rolled quills with sweet-spicy aroma."
+    c4["img"] = I_CINN
     items.append(c4)
 
     c5 = dict()
@@ -158,8 +177,8 @@ def get_catalog():
     c5["price"] = p_clv
     c5["badge"] = "✨ Oil-Rich Whole Buds"
     c5["tag"] = "Hand-Sorted Whole Laung"
-    c5["desc"] = "Plump reddish-brown whole clove buds brimming with natural oil."
-    c5["img"] = IMG_CLOVE
+    c5["desc"] = "Plump whole clove buds rich in natural oil."
+    c5["img"] = I_CLOV
     items.append(c5)
 
     return items
@@ -171,7 +190,7 @@ def build_sku_map(catalog):
             for b in p["blends"]:
                 s = dict()
                 s["id"] = b["id"]
-                s["name"] = p["name"] + " (" + b["label"] + ")"
+                s["name"] = p["name"] + " - " + b["label"]
                 s["weight"] = b["weight"]
                 s["price"] = b["price"]
                 sku_map[b["id"]] = s
@@ -186,12 +205,308 @@ def build_sku_map(catalog):
 
 def send_whatsapp_text(recipient, text_body):
     try:
-        api_url = st.secrets.get("WHATSAPP_API_URL", "")
-        api_token = st.secrets.get("WHATSAPP_API_TOKEN", "")
+        u = st.secrets.get("WHATSAPP_API_URL", "")
+        t = st.secrets.get("WHATSAPP_API_TOKEN", "")
     except Exception:
-        api_url = ""
-        api_token = ""
-    if not api_url or not api_token:
+        u = ""
+        t = ""
+    if not u or not t:
         return True, "DEMO_MODE_ACTIVE"
-    req_headers = dict()
-    req_headers["Authorization"] = "Bearer " + 
+    hdr = dict()
+    auth_val = "Bearer " + str(t)
+    hdr["Authorization"] = auth_val
+    hdr["Content-Type"] = "application/json"
+    pld = dict(to=recipient, body=text_body)
+    try:
+        r = requests.post(u, json=pld, headers=hdr)
+        return (r.status_code in [200, 201], r.text)
+    except Exception as e:
+        return (False, str(e))
+
+def dispatch_order(info):
+    oid = info["oid"]
+    cn = info["cname"]
+    cp_num = info["cphone"]
+    ca = info["caddr"]
+    lines = info["lines"]
+    sub = info["sub"]
+    ship = info["ship"]
+    tot = info["tot"]
+
+    NL = chr(10)
+    bullets = NL.join(["  - " + l for l in lines])
+    ts = datetime.now().strftime("%d-%b-%Y %I:%M %p")
+
+    cp = []
+    cp.append("🌿 *Thank You from Pakadarpana!*")
+    cp.append("🧾 *Order ID:* #" + str(oid))
+    cp.append("👤 *Customer:* " + str(cn))
+    cp.append("📅 *Date:* " + str(ts))
+    cp.append("🛍️ *Items Ordered:*")
+    cp.append(bullets)
+    cp.append("💵 *Product Cost:* Rs." + str(round(sub, 2)))
+    cp.append("🚚 *Shipment Cost:* Rs." + str(round(ship, 2)))
+    cp.append("💰 *Grand Total:* Rs." + str(round(tot, 2)))
+    cp.append("📍 *Address:* " + str(ca))
+    cust_msg = NL.join(cp)
+
+    try:
+        dg = "1203630000000000@g.us"
+        grp = st.secrets.get("OWNER_WHATSAPP_GROUP_ID", dg)
+    except Exception:
+        grp = "1203630000000000@g.us"
+
+    op = []
+    op.append("🚨 *NEW ORDER — #" + str(oid) + "*")
+    op.append("👤 *Customer:* " + str(cn))
+    op.append("📱 *WhatsApp:* +" + str(cp_num))
+    op.append("📍 *Address:* " + str(ca))
+    op.append("📦 *Order Breakdown:*")
+    op.append(bullets)
+    op.append("💵 *Product Total:* Rs." + str(round(sub, 2)))
+    op.append("🚚 *Shipment Fee:* Rs." + str(round(ship, 2)))
+    op.append("💰 *Total:* Rs." + str(round(tot, 2)))
+    owner_msg = NL.join(op)
+
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        f1 = ex.submit(send_whatsapp_text, cp_num, cust_msg)
+        f2 = ex.submit(send_whatsapp_text, grp, owner_msg)
+        ok1, _ = f1.result()
+        ok2, _ = f2.result()
+    return ok1, ok2, cust_msg, owner_msg
+
+if "cart" not in SS:
+    SS.cart = dict()
+if "active_tab" not in SS:
+    SS.active_tab = "🛍️ Products"
+if "auth_verified" not in SS:
+    SS.auth_verified = False
+if "verified_phone" not in SS:
+    SS.verified_phone = ""
+if "customer_name" not in SS:
+    SS.customer_name = ""
+if "generated_pin" not in SS:
+    SS.generated_pin = None
+if "pending_phone" not in SS:
+    SS.pending_phone = ""
+if "order_history" not in SS:
+    SS.order_history = []
+
+PRODUCTS = get_catalog()
+SKU_MAP = build_sku_map(PRODUCTS)
+
+st.title("🌿 PAKADARPANA")
+st.caption("Pure Artisanal Spices & Estate Coffee")
+
+TABS = ["🛍️ Products", "📦 Orders", "🌿 About Us", "🔄 History"]
+c_i = TABS.index(SS.active_tab)
+sel_t = st.radio("Nav", TABS, index=c_i, horizontal=True)
+if sel_t != SS.active_tab:
+    SS.active_tab = sel_t
+    st.rerun()
+
+st.divider()
+
+if SS.active_tab == "🛍️ Products":
+    st.image(I_HERO, use_container_width=True)
+    st.subheader("✨ Select Your Fresh Harvest")
+    st.caption("Select blend and quantities below.")
+
+    for prod in PRODUCTS:
+        with st.container(border=True):
+            st.caption(prod["badge"])
+            cols_p = st.columns(2)
+            with cols_p[0]:
+                st.image(prod["img"], use_container_width=True)
+            with cols_p[1]:
+                st.markdown("#### " + prod["name"])
+                st.caption(prod["tag"])
+                st.write(prod["desc"])
+
+                if prod["is_coffee"]:
+                    bls = [b["label"] for b in prod["blends"]]
+                    s_l = st.radio("Select Blend", bls)
+                    s_b = prod["blends"][0]
+                    for b in prod["blends"]:
+                        if b["label"] == s_l:
+                            s_b = b
+                    sid = s_b["id"]
+                    cq = int(SS.cart.get(sid, 0))
+                    ps = str(int(s_b["price"]))
+                    ws = s_b["weight"]
+                    st.markdown("**Rs." + ps + "** / " + ws)
+                    ql = "Qty (" + s_b["label"] + ")"
+                    qk = "qty_" + sid
+                    qv = st.number_input(ql, 0, 50, cq, key=qk)
+                    if qv > 0:
+                        SS.cart[sid] = qv
+                    elif sid in SS.cart:
+                        del SS.cart[sid]
+                else:
+                    sid = prod["id"]
+                    cq = int(SS.cart.get(sid, 0))
+                    ps = str(int(prod["price"]))
+                    ws = prod["weight"]
+                    st.markdown("**Rs." + ps + "** / " + ws)
+                    qk = "qty_" + sid
+                    qv = st.number_input("Qty", 0, 50, cq, key=qk)
+                    if qv > 0:
+                        SS.cart[sid] = qv
+                    elif sid in SS.cart:
+                        del SS.cart[sid]
+
+    tot_i = sum(SS.cart.values())
+    r_sub = 0.0
+    for i, q in SS.cart.items():
+        if i in SKU_MAP:
+            r_sub = r_sub + (SKU_MAP[i]["price"] * q)
+    st.divider()
+    if tot_i > 0:
+        bm = "🛒 " + str(tot_i) + " pack(s) • Rs."
+        st.success(bm + str(round(r_sub, 2)))
+        if st.button("Proceed to Checkout ➡️", type="primary"):
+            SS.active_tab = "📦 Orders"
+            st.rerun()
+    else:
+        st.info("👆 Select at least 1 product above.")
+
+elif SS.active_tab == "📦 Orders":
+    if not SS.auth_verified:
+        st.subheader("🔐 Verify Your WhatsApp Number")
+        st.write("Verify your mobile number with a 4-digit PIN.")
+        with st.container(border=True):
+            cnm = SS.customer_name
+            name_in = st.text_input("Your Full Name", value=cnm)
+            pph = SS.pending_phone
+            phone_in = st.text_input("10-Digit Mobile", value=pph)
+            if st.button("📲 Send 4-Digit PIN on WhatsApp"):
+                dgts = "".join(filter(str.isdigit, phone_in))
+                if len(dgts) == 10:
+                    dgts = "91" + dgts
+                if not name_in.strip() or len(dgts) < 12:
+                    st.error("Enter name and 10-digit number.")
+                else:
+                    pc = str(random.randint(1000, 9999))
+                    SS.generated_pin = pc
+                    SS.pending_phone = dgts
+                    SS.customer_name = name_in.strip()
+                    om = "🔐 *Pakadarpana PIN:* *" + pc + "*"
+                    ok, mode = send_whatsapp_text(dgts, om)
+                    if mode == "DEMO_MODE_ACTIVE":
+                        st.info("🧪 Demo Mode PIN: " + pc)
+                    elif ok:
+                        st.success("✅ PIN sent to +" + dgts)
+                    else:
+                        st.warning("Fallback PIN: " + pc)
+
+            if SS.generated_pin:
+                st.divider()
+                ep = st.text_input("Enter 4-Digit PIN", max_chars=4)
+                if st.button("🔓 Verify PIN & View Order"):
+                    if ep.strip() == SS.generated_pin:
+                        SS.auth_verified = True
+                        SS.verified_phone = SS.pending_phone
+                        st.rerun()
+                    else:
+                        st.error("❌ Incorrect 4-digit PIN.")
+    else:
+        v_n = SS.customer_name
+        v_p = SS.verified_phone
+        t_c = st.columns(2)
+        t_c[0].markdown("✅ **Verified:** " + v_n)
+        if t_c[1].button("Change Phone"):
+            SS.auth_verified = False
+            SS.generated_pin = None
+            st.rerun()
+
+        st.subheader("📦 Your Order Summary")
+        if not SS.cart:
+            st.warning("Your cart is currently empty.")
+            if st.button("⬅️ Browse Products"):
+                SS.active_tab = "🛍️ Products"
+                st.rerun()
+        else:
+            p_sub = 0.0
+            i_lines = []
+            with st.container(border=True):
+                for pid, qty in SS.cart.items():
+                    if pid in SKU_MAP:
+                        pr = SKU_MAP[pid]
+                        lc = pr["price"] * qty
+                        p_sub = p_sub + lc
+                        lcs = str(round(lc, 2))
+                        lp1 = pr["name"] + " (" + pr["weight"] + ")"
+                        lp2 = " x " + str(qty) + " = Rs." + lcs
+                        i_lines.append(lp1 + lp2)
+                        rc = st.columns(2)
+                        rc[0].markdown("**" + lp1 + "**")
+                        up = str(int(pr["price"]))
+                        cap_s = "Qty: " + str(qty) + " x Rs." + up
+                        rc[0].caption(cap_s)
+                        rc[1].markdown("**Rs." + lcs + "**")
+                        st.divider()
+
+                F_SHIP = 60.0
+                F_TH = 999.0
+                sh_c = 0.0 if p_sub >= F_TH else F_SHIP
+                g_tot = p_sub + sh_c
+
+                subs = str(round(p_sub, 2))
+                sc = st.columns(2)
+                sc[0].write("💵 **Product Cost:**")
+                sc[1].markdown("**Rs." + subs + "**")
+
+                shps = str(round(sh_c, 2))
+                shc = st.columns(2)
+                shc[0].write("🚚 **Shipment Cost:**")
+                if sh_c == 0:
+                    shc[1].markdown("**FREE (Rs.0.00)**")
+                else:
+                    shc[1].markdown("**Rs." + shps + "**")
+                    rem = int(F_TH - p_sub)
+                    rem_m = "💡 Add Rs." + str(rem) + " for FREE Ship!"
+                    st.caption(rem_m)
+
+                st.divider()
+                gts = str(round(g_tot, 2))
+                gc = st.columns(2)
+                gc[0].markdown("### **Grand Total:**")
+                gc[1].markdown("### **Rs." + gts + "**")
+
+            d_addr = st.text_area("📍 Delivery Address (with PIN)")
+            ac = st.columns(2)
+            if ac[0].button("⬅️ Edit Items"):
+                SS.active_tab = "🛍️ Products"
+                st.rerun()
+
+            if ac[1].button("✅ Place Order", type="primary"):
+                if len(d_addr.strip()) < 8:
+                    st.error("Please enter complete delivery address.")
+                else:
+                    oid = datetime.now().strftime("PKD%m%d%H%M%S")
+                    inf = dict(oid=oid, cname=v_n, cphone=v_p)
+                    inf["caddr"] = d_addr.strip()
+                    inf["lines"] = i_lines
+                    inf["sub"] = p_sub
+                    inf["ship"] = sh_c
+                    inf["tot"] = g_tot
+                    with st.spinner("Sending WhatsApp..."):
+                        res = dispatch_order(inf)
+                        ok_c, ok_o, c_pr, o_pr = res
+                    rdt = datetime.now().strftime("%d-%b-%Y %I:%M %p")
+                    snp = SS.cart.copy()
+                    orec = dict(order_id=oid, date=rdt, phone=v_p)
+                    orec["cart_snapshot"] = snp
+                    orec["items_lines"] = i_lines
+                    orec["product_subtotal"] = p_sub
+                    orec["shipping_cost"] = sh_c
+                    orec["grand_total"] = g_tot
+                    SS.order_history.append(orec)
+                    SS.cart = dict()
+                    for pid in SKU_MAP:
+                        SS["qty_" + pid] = 0
+                    st.balloons()
+                    st.success("🎉 Order #" + oid + " Confirmed!")
+                    with st.expander("📲 Sent WhatsApp Messages"):
+                        st.markdown("**1️⃣ Sent to Customer:**")
+               
