@@ -1,5 +1,4 @@
 import streamlit as st
-import pandas as pd
 import requests
 import random
 from concurrent.futures import ThreadPoolExecutor
@@ -8,11 +7,7 @@ from datetime import datetime
 st.set_page_config(page_title="Pakadarpana")
 SS = st.session_state
 
-GID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
-B_URL = "https://docs.google.com/spreadsheets/d/"
-CSV_URL = B_URL + GID + "/export?format=csv"
 CDN = "https://lh3.googleusercontent.com/d/"
-
 I_HERO = CDN + "19CBz2Na-n1yzq5SR3iKS9G6cOJiBijZo=w1200"
 I_CARD = CDN + "18h2H1qnAQXTYu6ARMzH4HI0J1L2XFqAi=w800"
 I_PEPP = CDN + "1i1tNJbDq4GNmUnMIcugblkv14rU-gmqf=w800"
@@ -219,4 +214,42 @@ if "customer_name" not in SS:
     SS.customer_name = ""
 if "generated_pin" not in SS:
     SS.generated_pin = None
-if "pending_phone" not in 
+if "pending_phone" not in SS:
+    SS.pending_phone = ""
+if "order_history" not in SS:
+    SS.order_history = []
+
+PRODUCTS = get_catalog()
+SKU_MAP = build_sku_map(PRODUCTS)
+
+st.title("🌿 PAKADARPANA")
+st.caption("Pure Artisanal Spices & Estate Coffee")
+
+TABS = ["🛍️ Products", "📦 Orders", "🌿 About Us", "🔄 History"]
+c_i = TABS.index(SS.active_tab)
+sel_t = st.radio("Nav", TABS, index=c_i, horizontal=True)
+if sel_t != SS.active_tab:
+    SS.active_tab = sel_t
+    st.rerun()
+
+st.divider()
+
+if SS.active_tab == "🛍️ Products":
+    st.image(I_HERO, use_container_width=True)
+    st.subheader("✨ Select Your Fresh Harvest")
+    st.caption("Select blend and quantities below.")
+
+    for prod in PRODUCTS:
+        with st.container(border=True):
+            st.caption(prod["badge"])
+            cols_p = st.columns(2)
+            with cols_p[0]:
+                st.image(prod["img"], use_container_width=True)
+            with cols_p[1]:
+                st.markdown("#### " + prod["name"])
+                st.caption(prod["tag"])
+                st.write(prod["desc"])
+
+                if prod["is_coffee"]:
+                    bls = [b["label"] for b in prod["blends"]]
+                    s_l = st.radio("Select
