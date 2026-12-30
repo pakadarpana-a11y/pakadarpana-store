@@ -1,6 +1,7 @@
 import streamlit as st
 import requests
 import random
+from urllib.parse import quote
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
@@ -132,20 +133,49 @@ def build_sku_map(catalog):
 
 def send_whatsapp_text(recipient, text_body):
     try:
+        g_id = st.secrets.get("GREEN_ID_INSTANCE", "710722871626")
+        g_tk = st.secrets.get("GREEN_API_TOKEN", "")
         u = st.secrets.get("WHATSAPP_API_URL", "")
         t = st.secrets.get("WHATSAPP_API_TOKEN", "")
     except Exception:
+        g_id = "710722871626"
+        g_tk = ""
         u = ""
         t = ""
+
+    chat_id = str(recipient).strip()
+    if "@" not in chat_id:
+        chat_id = chat_id + "@c.us"
+
+    if g_tk:
+        g_base = "https://7107.api.greenapi.com/waInstance"
+        g_url = g_base + str(g_id) + "/sendMessage/" + str(g_tk)
+        pld = dict(chatId=chat_id, message=text_body)
+        try:
+            r = requests.post(g_url, json=pld, timeout=10)
+            ok = r.status_code in [200, 201] and "idMessage" in r.text
+            return (ok, r.text)
+        except Exception as e:
+            return (False, str(e))
+
+    if u and "greenapi.com" in u:
+        pld = dict(chatId=chat_id, message=text_body)
+        try:
+            r = requests.post(u, json=pld, timeout=10)
+            ok = r.status_code in [200, 201] and "idMessage" in r.text
+            return (ok, r.text)
+        except Exception as e:
+            return (False, str(e))
+
     if not u or not t:
         return True, "DEMO_MODE_ACTIVE"
+
     hdr = dict()
-    auth_val = "Bearer " + str(t)
-    hdr["Authorization"] = auth_val
+    hdr["Authorization"] = "Bearer " + str(t)
     hdr["Content-Type"] = "application/json"
     pld = dict(to=recipient, body=text_body)
     try:
-        r = requests.post(u, json=pld, headers=hdr)
+        r = requests.post(u, json=pld, headers=hdr, timeout=10)
         return (r.status_code in [200, 201], r.text)
     except Exception as e:
         return (False, str(e))
@@ -178,10 +208,10 @@ def dispatch_order(info):
     cust_msg = NL.join(cp)
 
     try:
-        dg = "1203630000000000@g.us"
+        dg = "918310598834@c.us"
         grp = st.secrets.get("OWNER_WHATSAPP_GROUP_ID", dg)
     except Exception:
-        grp = "1203630000000000@g.us"
+        grp = "918310598834@c.us"
 
     op = []
     op.append("🚨 *NEW ORDER — #" + str(oid) + "*")
@@ -322,9 +352,9 @@ elif SS.active_tab == "📦 Orders":
                     if mode == "DEMO_MODE_ACTIVE":
                         st.info("🧪 Demo Mode PIN: " + pc)
                     elif ok:
-                        st.success("✅ PIN sent to +" + dgts)
+                        st.success("✅ PIN sent to WhatsApp +" + dgts)
                     else:
-                        st.warning("Fallback PIN: " + pc)
+                        st.info("📲 Verification PIN: " + pc)
 
             if SS.generated_pin:
                 st.divider()
@@ -434,6 +464,8 @@ elif SS.active_tab == "📦 Orders":
                         SS["qty_" + pid] = 0
                     st.balloons()
                     st.success("🎉 Order #" + oid + " Confirmed!")
+                    wa_url = "https://wa.me/918310598834?text=" + quote(c_pr)
+                    st.link_button("📲 Open Receipt in WhatsApp", wa_url)
                     with st.expander("📲 Sent WhatsApp Messages"):
                         st.markdown("**1️⃣ Sent to Customer:**")
                         st.code(c_pr)
