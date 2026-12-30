@@ -8,7 +8,8 @@ from datetime import datetime
 st.set_page_config(page_title="Pakadarpana", page_icon="🌿", layout="centered")
 
 GSHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
-GSHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/" + GSHEET_ID + "/export?format=csv"
+BASE_URL = "https://docs.google.com/spreadsheets/d/"
+GSHEET_CSV_URL = BASE_URL + GSHEET_ID + "/export?format=csv"
 CDN = "https://lh3.googleusercontent.com/d/"
 
 IMG_HERO = CDN + "19CBz2Na-n1yzq5SR3iKS9G6cOJiBijZo=w1200"
@@ -23,16 +24,18 @@ def fetch_sheet_lookup():
     lookup = []
     try:
         df = pd.read_csv(GSHEET_CSV_URL).dropna(how="all")
-        col_names = [str(c).strip() for c in df.columns if "unnamed" not in str(c).lower()]
-        all_rows = [col_names] + df.values.tolist() if col_names else df.values.tolist()
-        for raw_row in all_rows:
-            vals = [str(v).strip() for v in raw_row if pd.notna(v) and str(v).strip().lower() != "nan"]
+        cols = [str(c).strip() for c in df.columns if "unnamed" not in str(c).lower()]
+        rows = [cols] + df.values.tolist() if cols else df.values.tolist()
+        u_list = ["gm", "gms", "kg", "ml", "50g", "100g", "200g", "250g", "500g"]
+        for raw_row in rows:
+            vals = [str(v).strip() for v in raw_row if pd.notna(v)]
+            vals = [v for v in vals if v.lower() != "nan"]
             row_text = " ".join(vals).lower()
             nums = []
             weights = []
             for v in vals:
-                vc = v.replace("₹", "").replace("Rs.", "").replace("Rs", "").replace(",", "").strip()
-                u_list = ["gm", "gms", "kg", "ml", "50g", "100g", "200g", "250g", "500g"]
+                vc = v.replace("₹", "").replace("Rs.", "").replace("Rs", "")
+                vc = vc.replace(",", "").strip()
                 if any(u in vc.lower() for u in u_list):
                     weights.append(vc)
                 else:
@@ -42,70 +45,153 @@ def fetch_sheet_lookup():
                             nums.append(n)
                     except Exception:
                         pass
-            lookup.append(dict(text=row_text, nums=nums, weights=weights))
+            rec = dict()
+            rec["text"] = row_text
+            rec["nums"] = nums
+            rec["weights"] = weights
+            lookup.append(rec)
     except Exception:
         pass
     return lookup
 
-def find_from_sheet(lookup, keywords, default_price, default_weight, force_weight=None):
-    price = default_price
-    weight = force_weight if force_weight else default_weight
+def find_from_sheet(lookup, kw, def_p, def_w, force_w=None):
+    price = def_p
+    weight = force_w if force_w else def_w
+    valid_w = [50, 100, 150, 200, 250, 500, 1000]
     for item in lookup:
-        if all(k in item["text"] for k in keywords):
+        if kw in item["text"]:
             if item["nums"]:
                 price = item["nums"][-1]
-            if not force_weight and item["weights"]:
+            if not force_w and item["weights"]:
                 weight = item["weights"][0]
-            elif not force_weight and len(item["nums"]) >= 2:
+            elif not force_w and len(item["nums"]) >= 2:
                 fn = int(item["nums"][0])
-                if fn in [50, 100, 150, 200, 250, 500, 1000]:
+                if fn in valid_w:
                     weight = str(fn) + "g"
             break
     return price, weight
 
-def make_item(pid, is_cof, name, weight, price, badge, tag, desc, img, blends=None):
-    d = dict()
-    d["id"] = pid
-    d["is_coffee"] = is_cof
-    d["name"] = name
-    d["weight"] = weight
-    d["price"] = price
-    d["badge"] = badge
-    d["tag"] = tag
-    d["desc"] = desc
-    d["img"] = img
-    d["blends"] = blends
-    return d
+def make_blend(bid, label, price, weight):
+    b = dict()
+    b["id"] = bid
+    b["label"] = label
+    b["price"] = price
+    b["weight"] = weight
+    return b
 
 def get_catalog():
-    lookup = fetch_sheet_lookup()
-    p_pure, w_pure = find_from_sheet(lookup, ["pure"], 280.0, "250g")
+    lk = fetch_sheet_lookup()
+    p_pure, w_pure = find_from_sheet(lk, "pure", 280.0, "250g")
     if p_pure == 280.0:
-        p_pure, w_pure = find_from_sheet(lookup, ["100"], 280.0, "250g")
-    p_90, w_90 = find_from_sheet(lookup, ["90"], 250.0, w_pure)
-    p_80, w_80 = find_from_sheet(lookup, ["80"], 220.0, w_pure)
+        p_pure, w_pure = find_from_sheet(lk, "100", 280.0, "250g")
+    p_90, w_90 = find_from_sheet(lk, "90", 250.0, w_pure)
+    p_80, w_80 = find_from_sheet(lk, "80", 220.0, w_pure)
 
-    p_pep, w_pep = find_from_sheet(lookup, ["pepper"], 150.0, "100g")
-    p_card, _ = find_from_sheet(lookup, ["cardamom"], 350.0, "100g", force_weight="100g")
+    p_pep, w_pep = find_from_sheet(lk, "pepper", 150.0, "100g")
+    p_card, _ = find_from_sheet(lk, "cardamom", 350.0, "100g", "100g")
     if p_card == 350.0:
-        p_card, _ = find_from_sheet(lookup, ["cardamon"], 350.0, "100g", force_weight="100g")
-    p_cin, _ = find_from_sheet(lookup, ["cinnamon"], 120.0, "100g", force_weight="100g")
-    p_clv, _ = find_from_sheet(lookup, ["clove"], 130.0, "50g", force_weight="50g")
+        p_card, _ = find_from_sheet(lk, "cardamon", 350.0, "100g", "100g")
+    p_cin, _ = find_from_sheet(lk, "cinnamon", 120.0, "100g", "100g")
+    p_clv, _ = find_from_sheet(lk, "clove", 130.0, "50g", "50g")
 
     blends = []
-    blends.append(dict(id="COFFEE_PURE", label="Pure Coffee", price=p_pure, weight=w_pure))
-    blends.append(dict(id="COFFEE_90_10", label="90% Coffee 10% Chicory", price=p_90, weight=w_90))
-    blends.append(dict(id="COFFEE_80_20", label="80% Coffee 20% Chicory", price=p_80, weight=w_80))
-
-    d_cof = "Slow-roasted in small batches from highland beans for a rich velvety decoction."
-    d_pep = "Vine-ripened and sun-dried to lock in a bold woody aroma and sharp lingering heat."
-    d_crd = "Harvested from misty estates, our bold green cardamom pods burst with floral oils."
-    d_cin = "Delicately hand-rolled quills with a warm sweet-spicy fragrance and zero bitterness."
-    d_clv = "Plump reddish-brown whole clove buds brimming with natural oil and warming sweetness."
+    blends.append(make_blend("COFFEE_PURE", "Pure Coffee", p_pure, w_pure))
+    blends.append(make_blend("COFFEE_90_10", "90% Coffee 10% Chicory", p_90, w_90))
+    blends.append(make_blend("COFFEE_80_20", "80% Coffee 20% Chicory", p_80, w_80))
 
     items = []
-    c1 = make_item("COFFEE", True, "Estate Roasted Filter Coffee", w_pure, p_pure, "☕ Shade-Grown Estate Roast", "South Indian Artisanal Blend", d_cof, IMG_COFFEE, blends)
-    c2 = make_item("PEPPER", False, "Black Pepper", w_pep, p_pep, "🔥 High-Piperine Harvest", "Sun-Dried Estate Black Gold", d_pep, IMG_PEPPER)
-    c3 = make_item("CARDAMOM", False, "Cardamom", "100g", p_card, "🏆 8mm+ Bold Export Grade", "Western Ghats Green Pods", d_crd, IMG_CARDAMOM)
-    c4 = make_item("CINNAMON", False, "Cinnamon", "100g", p_cin, "🌿 Pure Aromatic Bark", "Sweet & Fragrant Quills", d_cin, IMG_CINNAMON)
-    c5 = make_item("CLOVE", False, "Hand-Picked Whole Cloves", "50g", p_clv, "✨ Oil-Rich Whole Buds", "Hand-Sort
+
+    c1 = dict()
+    c1["id"] = "COFFEE"
+    c1["is_coffee"] = True
+    c1["name"] = "Estate Roasted Filter Coffee"
+    c1["weight"] = w_pure
+    c1["price"] = p_pure
+    c1["badge"] = "☕ Shade-Grown Estate Roast"
+    c1["tag"] = "South Indian Artisanal Blend"
+    c1["desc"] = "Slow-roasted in small batches from highland beans for a rich decoction."
+    c1["img"] = IMG_COFFEE
+    c1["blends"] = blends
+    items.append(c1)
+
+    c2 = dict()
+    c2["id"] = "PEPPER"
+    c2["is_coffee"] = False
+    c2["name"] = "Black Pepper"
+    c2["weight"] = w_pep
+    c2["price"] = p_pep
+    c2["badge"] = "🔥 High-Piperine Harvest"
+    c2["tag"] = "Sun-Dried Estate Black Gold"
+    c2["desc"] = "Vine-ripened and sun-dried to lock in a bold aroma and sharp heat."
+    c2["img"] = IMG_PEPPER
+    items.append(c2)
+
+    c3 = dict()
+    c3["id"] = "CARDAMOM"
+    c3["is_coffee"] = False
+    c3["name"] = "Cardamom"
+    c3["weight"] = "100g"
+    c3["price"] = p_card
+    c3["badge"] = "🏆 8mm+ Bold Export Grade"
+    c3["tag"] = "Western Ghats Green Pods"
+    c3["desc"] = "Harvested from misty estates, bold green pods bursting with sweet oils."
+    c3["img"] = IMG_CARDAMOM
+    items.append(c3)
+
+    c4 = dict()
+    c4["id"] = "CINNAMON"
+    c4["is_coffee"] = False
+    c4["name"] = "Cinnamon"
+    c4["weight"] = "100g"
+    c4["price"] = p_cin
+    c4["badge"] = "🌿 Pure Aromatic Bark"
+    c4["tag"] = "Sweet & Fragrant Quills"
+    c4["desc"] = "Delicately hand-rolled quills with a warm sweet-spicy fragrance."
+    c4["img"] = IMG_CINNAMON
+    items.append(c4)
+
+    c5 = dict()
+    c5["id"] = "CLOVE"
+    c5["is_coffee"] = False
+    c5["name"] = "Hand-Picked Whole Cloves"
+    c5["weight"] = "50g"
+    c5["price"] = p_clv
+    c5["badge"] = "✨ Oil-Rich Whole Buds"
+    c5["tag"] = "Hand-Sorted Whole Laung"
+    c5["desc"] = "Plump reddish-brown whole clove buds brimming with natural oil."
+    c5["img"] = IMG_CLOVE
+    items.append(c5)
+
+    return items
+
+def build_sku_map(catalog):
+    sku_map = dict()
+    for p in catalog:
+        if p["is_coffee"]:
+            for b in p["blends"]:
+                s = dict()
+                s["id"] = b["id"]
+                s["name"] = p["name"] + " (" + b["label"] + ")"
+                s["weight"] = b["weight"]
+                s["price"] = b["price"]
+                sku_map[b["id"]] = s
+        else:
+            s = dict()
+            s["id"] = p["id"]
+            s["name"] = p["name"]
+            s["weight"] = p["weight"]
+            s["price"] = p["price"]
+            sku_map[p["id"]] = s
+    return sku_map
+
+def send_whatsapp_text(recipient, text_body):
+    try:
+        api_url = st.secrets.get("WHATSAPP_API_URL", "")
+        api_token = st.secrets.get("WHATSAPP_API_TOKEN", "")
+    except Exception:
+        api_url = ""
+        api_token = ""
+    if not api_url or not api_token:
+        return True, "DEMO_MODE_ACTIVE"
+    req_headers = dict()
+    req_headers["Authorization"] = "Bearer " + 
