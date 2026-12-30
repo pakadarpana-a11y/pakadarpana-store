@@ -252,4 +252,225 @@ if SS.active_tab == "🛍️ Products":
 
                 if prod["is_coffee"]:
                     bls = [b["label"] for b in prod["blends"]]
-                    s_l = st.radio("Select
+                    s_l = st.radio("Select Blend", bls)
+                    s_b = prod["blends"][0]
+                    for b in prod["blends"]:
+                        if b["label"] == s_l:
+                            s_b = b
+                    sid = s_b["id"]
+                    cq = int(SS.cart.get(sid, 0))
+                    ps = str(int(s_b["price"]))
+                    ws = s_b["weight"]
+                    st.markdown("**Rs." + ps + "** / " + ws)
+                    ql = "Qty (" + s_b["label"] + ")"
+                    qk = "qty_" + sid
+                    qv = st.number_input(ql, 0, 50, cq, key=qk)
+                    if qv > 0:
+                        SS.cart[sid] = qv
+                    elif sid in SS.cart:
+                        del SS.cart[sid]
+                else:
+                    sid = prod["id"]
+                    cq = int(SS.cart.get(sid, 0))
+                    ps = str(int(prod["price"]))
+                    ws = prod["weight"]
+                    st.markdown("**Rs." + ps + "** / " + ws)
+                    qk = "qty_" + sid
+                    qv = st.number_input("Qty", 0, 50, cq, key=qk)
+                    if qv > 0:
+                        SS.cart[sid] = qv
+                    elif sid in SS.cart:
+                        del SS.cart[sid]
+
+    tot_i = sum(SS.cart.values())
+    r_sub = 0.0
+    for i, q in SS.cart.items():
+        if i in SKU_MAP:
+            r_sub = r_sub + (SKU_MAP[i]["price"] * q)
+    st.divider()
+    if tot_i > 0:
+        bm = "🛒 " + str(tot_i) + " pack(s) • Rs."
+        st.success(bm + str(round(r_sub, 2)))
+        if st.button("Proceed to Checkout ➡️", type="primary"):
+            SS.active_tab = "📦 Orders"
+            st.rerun()
+    else:
+        st.info("👆 Select at least 1 product above.")
+
+elif SS.active_tab == "📦 Orders":
+    if not SS.auth_verified:
+        st.subheader("🔐 Verify Your WhatsApp Number")
+        st.write("Verify your mobile number with a 4-digit PIN.")
+        with st.container(border=True):
+            cnm = SS.customer_name
+            name_in = st.text_input("Your Full Name", value=cnm)
+            pph = SS.pending_phone
+            phone_in = st.text_input("10-Digit Mobile", value=pph)
+            if st.button("📲 Send 4-Digit PIN on WhatsApp"):
+                dgts = "".join(filter(str.isdigit, phone_in))
+                if len(dgts) == 10:
+                    dgts = "91" + dgts
+                if not name_in.strip() or len(dgts) < 12:
+                    st.error("Enter name and 10-digit number.")
+                else:
+                    pc = str(random.randint(1000, 9999))
+                    SS.generated_pin = pc
+                    SS.pending_phone = dgts
+                    SS.customer_name = name_in.strip()
+                    om = "🔐 *Pakadarpana PIN:* *" + pc + "*"
+                    ok, mode = send_whatsapp_text(dgts, om)
+                    if mode == "DEMO_MODE_ACTIVE":
+                        st.info("🧪 Demo Mode PIN: " + pc)
+                    elif ok:
+                        st.success("✅ PIN sent to +" + dgts)
+                    else:
+                        st.warning("Fallback PIN: " + pc)
+
+            if SS.generated_pin:
+                st.divider()
+                ep = st.text_input("Enter 4-Digit PIN", max_chars=4)
+                if st.button("🔓 Verify PIN & View Order"):
+                    if ep.strip() == SS.generated_pin:
+                        SS.auth_verified = True
+                        SS.verified_phone = SS.pending_phone
+                        st.rerun()
+                    else:
+                        st.error("❌ Incorrect 4-digit PIN.")
+    else:
+        v_n = SS.customer_name
+        v_p = SS.verified_phone
+        t_c = st.columns(2)
+        t_c[0].markdown("✅ **Verified:** " + v_n)
+        if t_c[1].button("Change Phone"):
+            SS.auth_verified = False
+            SS.generated_pin = None
+            st.rerun()
+
+        st.subheader("📦 Your Order Summary")
+        if not SS.cart:
+            st.warning("Your cart is currently empty.")
+            if st.button("⬅️ Browse Products"):
+                SS.active_tab = "🛍️ Products"
+                st.rerun()
+        else:
+            p_sub = 0.0
+            i_lines = []
+            with st.container(border=True):
+                for pid, qty in SS.cart.items():
+                    if pid in SKU_MAP:
+                        pr = SKU_MAP[pid]
+                        lc = pr["price"] * qty
+                        p_sub = p_sub + lc
+                        lcs = str(round(lc, 2))
+                        lp1 = pr["name"] + " (" + pr["weight"] + ")"
+                        lp2 = " x " + str(qty) + " = Rs." + lcs
+                        i_lines.append(lp1 + lp2)
+                        rc = st.columns(2)
+                        rc[0].markdown("**" + lp1 + "**")
+                        up = str(int(pr["price"]))
+                        cap_s = "Qty: " + str(qty) + " x Rs." + up
+                        rc[0].caption(cap_s)
+                        rc[1].markdown("**Rs." + lcs + "**")
+                        st.divider()
+
+                F_SHIP = 60.0
+                F_TH = 999.0
+                sh_c = 0.0 if p_sub >= F_TH else F_SHIP
+                g_tot = p_sub + sh_c
+
+                subs = str(round(p_sub, 2))
+                sc = st.columns(2)
+                sc[0].write("💵 **Product Cost:**")
+                sc[1].markdown("**Rs." + subs + "**")
+
+                shps = str(round(sh_c, 2))
+                shc = st.columns(2)
+                shc[0].write("🚚 **Shipment Cost:**")
+                if sh_c == 0:
+                    shc[1].markdown("**FREE (Rs.0.00)**")
+                else:
+                    shc[1].markdown("**Rs." + shps + "**")
+                    rem = int(F_TH - p_sub)
+                    rem_m = "💡 Add Rs." + str(rem) + " for FREE Ship!"
+                    st.caption(rem_m)
+
+                st.divider()
+                gts = str(round(g_tot, 2))
+                gc = st.columns(2)
+                gc[0].markdown("### **Grand Total:**")
+                gc[1].markdown("### **Rs." + gts + "**")
+
+            d_addr = st.text_area("📍 Delivery Address (with PIN)")
+            ac = st.columns(2)
+            if ac[0].button("⬅️ Edit Items"):
+                SS.active_tab = "🛍️ Products"
+                st.rerun()
+
+            if ac[1].button("✅ Place Order", type="primary"):
+                if len(d_addr.strip()) < 8:
+                    st.error("Please enter complete delivery address.")
+                else:
+                    oid = datetime.now().strftime("PKD%m%d%H%M%S")
+                    inf = dict(oid=oid, cname=v_n, cphone=v_p)
+                    inf["caddr"] = d_addr.strip()
+                    inf["lines"] = i_lines
+                    inf["sub"] = p_sub
+                    inf["ship"] = sh_c
+                    inf["tot"] = g_tot
+                    with st.spinner("Sending WhatsApp..."):
+                        res = dispatch_order(inf)
+                        ok_c, ok_o, c_pr, o_pr = res
+                    rdt = datetime.now().strftime("%d-%b-%Y %I:%M %p")
+                    snp = SS.cart.copy()
+                    orec = dict(order_id=oid, date=rdt, phone=v_p)
+                    orec["cart_snapshot"] = snp
+                    orec["items_lines"] = i_lines
+                    orec["product_subtotal"] = p_sub
+                    orec["shipping_cost"] = sh_c
+                    orec["grand_total"] = g_tot
+                    SS.order_history.append(orec)
+                    SS.cart = dict()
+                    for pid in SKU_MAP:
+                        SS["qty_" + pid] = 0
+                    st.balloons()
+                    st.success("🎉 Order #" + oid + " Confirmed!")
+                    with st.expander("📲 Sent WhatsApp Messages"):
+                        st.markdown("**1️⃣ Sent to Customer:**")
+                        st.code(c_pr)
+                        st.markdown("**2️⃣ Sent to Owner Group:**")
+                        st.code(o_pr)
+
+elif SS.active_tab == "🌿 About Us":
+    st.subheader("🌿 About Us")
+
+elif SS.active_tab == "🔄 History":
+    st.subheader("🔄 Your Past Orders")
+    if not SS.auth_verified:
+        st.info("Verify phone in Orders tab to view history.")
+    else:
+        vp = SS.verified_phone
+        ah = SS.order_history
+        my_o = [o for o in ah if o["phone"] == vp]
+        if not my_o:
+            st.info("No past orders found for this session.")
+        else:
+            for past in reversed(my_o):
+                with st.container(border=True):
+                    oid = past["order_id"]
+                    pdt = past["date"]
+                    st.markdown("**Order #" + oid + "** • " + pdt)
+                    for line in past["items_lines"]:
+                        st.write("• " + line)
+                    psv = str(round(past["product_subtotal"], 2))
+                    ssv = str(round(past["shipping_cost"], 2))
+                    tsv = str(round(past["grand_total"], 2))
+                    st.caption("Prod: Rs." + psv + " | Ship: Rs." + ssv)
+                    st.markdown("**Total: Rs." + tsv + "**")
+                    bk = "repeat_" + oid
+                    if st.button("🔄 Load & Modify", key=bk):
+                        SS.cart = past["cart_snapshot"].copy()
+                        for pid in SKU_MAP:
+                            qv = SS.cart.get(pid, 0)
+                            SS["qty_" + pid] = qv
+                        SS.active_tab = "🛍️ Products"
+                        st.rerun()
