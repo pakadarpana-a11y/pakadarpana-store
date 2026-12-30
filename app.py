@@ -5,7 +5,7 @@ import random
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
-st.set_page_config(page_title="Pakadarpana | Spices & Coffee", page_icon="🌿", layout="centered")
+st.set_page_config(page_title="Pakadarpana", page_icon="🌿", layout="centered")
 
 GSHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
 GSHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/" + GSHEET_ID + "/export?format=csv"
@@ -24,22 +24,20 @@ def fetch_sheet_lookup():
     try:
         df = pd.read_csv(GSHEET_CSV_URL).dropna(how="all")
         col_names = [str(c).strip() for c in df.columns if "unnamed" not in str(c).lower()]
-        if col_names:
-            all_rows = [col_names] + df.values.tolist()
-        else:
-            all_rows = df.values.tolist()
+        all_rows = [col_names] + df.values.tolist() if col_names else df.values.tolist()
         for raw_row in all_rows:
             vals = [str(v).strip() for v in raw_row if pd.notna(v) and str(v).strip().lower() != "nan"]
             row_text = " ".join(vals).lower()
             nums = []
             weights = []
             for v in vals:
-                v_clean = v.replace("₹", "").replace("Rs.", "").replace("Rs", "").replace(",", "").strip()
-                if any(u in v_clean.lower() for u in ["gm", "gms", "kg", "ml", "50g", "100g", "200g", "250g", "500g"]):
-                    weights.append(v_clean)
+                vc = v.replace("₹", "").replace("Rs.", "").replace("Rs", "").replace(",", "").strip()
+                u_list = ["gm", "gms", "kg", "ml", "50g", "100g", "200g", "250g", "500g"]
+                if any(u in vc.lower() for u in u_list):
+                    weights.append(vc)
                 else:
                     try:
-                        n = float(v_clean)
+                        n = float(vc)
                         if n > 0:
                             nums.append(n)
                     except Exception:
@@ -59,15 +57,28 @@ def find_from_sheet(lookup, keywords, default_price, default_weight, force_weigh
             if not force_weight and item["weights"]:
                 weight = item["weights"][0]
             elif not force_weight and len(item["nums"]) >= 2:
-                first_num = int(item["nums"][0])
-                if first_num in [50, 100, 150, 200, 250, 500, 1000]:
-                    weight = str(first_num) + "g"
+                fn = int(item["nums"][0])
+                if fn in [50, 100, 150, 200, 250, 500, 1000]:
+                    weight = str(fn) + "g"
             break
     return price, weight
 
+def make_item(pid, is_cof, name, weight, price, badge, tag, desc, img, blends=None):
+    d = dict()
+    d["id"] = pid
+    d["is_coffee"] = is_cof
+    d["name"] = name
+    d["weight"] = weight
+    d["price"] = price
+    d["badge"] = badge
+    d["tag"] = tag
+    d["desc"] = desc
+    d["img"] = img
+    d["blends"] = blends
+    return d
+
 def get_catalog():
     lookup = fetch_sheet_lookup()
-
     p_pure, w_pure = find_from_sheet(lookup, ["pure"], 280.0, "250g")
     if p_pure == 280.0:
         p_pure, w_pure = find_from_sheet(lookup, ["100"], 280.0, "250g")
@@ -86,52 +97,15 @@ def get_catalog():
     blends.append(dict(id="COFFEE_90_10", label="90% Coffee 10% Chicory", price=p_90, weight=w_90))
     blends.append(dict(id="COFFEE_80_20", label="80% Coffee 20% Chicory", price=p_80, weight=w_80))
 
+    d_cof = "Slow-roasted in small batches from highland beans for a rich velvety decoction."
+    d_pep = "Vine-ripened and sun-dried to lock in a bold woody aroma and sharp lingering heat."
+    d_crd = "Harvested from misty estates, our bold green cardamom pods burst with floral oils."
+    d_cin = "Delicately hand-rolled quills with a warm sweet-spicy fragrance and zero bitterness."
+    d_clv = "Plump reddish-brown whole clove buds brimming with natural oil and warming sweetness."
+
     items = []
-    c1 = dict(id="COFFEE", is_coffee=True, name="Estate Roasted Filter Coffee", blends=blends, badge="☕ Shade-Grown Estate Roast", tag="South Indian Artisanal Blend", desc="Slow-roasted in small batches from highland beans. Brews a thick velvety decoction with dark cocoa notes.", img=IMG_COFFEE)
-    c2 = dict(id="PEPPER", is_coffee=False, name="Black Pepper", weight=w_pep, price=p_pep, badge="🔥 High-Piperine Estate Harvest", tag="Sun-Dried Estate Black Gold", desc="Vine-ripened and naturally sun-dried to lock in a bold woody aroma and sharp lingering heat.", img=IMG_PEPPER)
-    c3 = dict(id="CARDAMOM", is_coffee=False, name="Cardamom", weight="100g", price=p_card, badge="🏆 8mm+ Bold Export Grade", tag="Hand-picked Western Ghats Green Pods", desc="Harvested at peak maturity from misty estates, our bold emerald-green cardamom pods burst with sweet floral essential oils.", img=IMG_CARDAMOM)
-    c4 = dict(id="CINNAMON", is_coffee=False, name="Cinnamon", weight="100g", price=p_cin, badge="🌿 Pure Aromatic Bark", tag="Sweet, Warm & Fragrant Quills", desc="Delicately hand-rolled quills with a warm sweet-spicy fragrance and zero harsh bitterness.", img=IMG_CINNAMON)
-    c5 = dict(id="CLOVE", is_coffee=False, name="Hand-Picked Whole Cloves", weight="50g", price=p_clv, badge="✨ Oil-Rich Whole Buds", tag="Hand-Sorted Whole Laung", desc="Plump reddish-brown whole clove buds brimming with natural eugenol oil and warming sweetness.", img=IMG_CLOVE)
-    items.append(c1)
-    items.append(c2)
-    items.append(c3)
-    items.append(c4)
-    items.append(c5)
-    return items
-
-def build_sku_map(catalog):
-    sku_map = dict()
-    for p in catalog:
-        if p["is_coffee"]:
-            for b in p["blends"]:
-                sku_map[b["id"]] = dict(id=b["id"], name=p["name"] + " (" + b["label"] + ")", weight=b["weight"], price=b["price"])
-        else:
-            sku_map[p["id"]] = dict(id=p["id"], name=p["name"], weight=p["weight"], price=p["price"])
-    return sku_map
-
-def send_whatsapp_text(recipient, text_body):
-    try:
-        api_url = st.secrets.get("WHATSAPP_API_URL", "")
-        api_token = st.secrets.get("WHATSAPP_API_TOKEN", "")
-    except Exception:
-        api_url = ""
-        api_token = ""
-    if not api_url or not api_token:
-        return True, "DEMO_MODE_ACTIVE"
-    req_headers = dict([("Authorization", "Bearer " + str(api_token)), ("Content-Type", "application/json")])
-    req_payload = dict(to=recipient, body=text_body)
-    try:
-        resp = requests.post(api_url, json=req_payload, headers=req_headers, timeout=10)
-        return (resp.status_code in [200, 201], resp.text)
-    except Exception as e:
-        return (False, str(e))
-
-def dispatch_order(order_id, cust_name, cust_phone, cust_address, items_lines, sub, ship, total):
-    bullets = "\n".join(["  - " + line for line in items_lines])
-    ts = datetime.now().strftime("%d-%b-%Y %I:%M %p")
-    cust_msg = "🌿 *Thank You for Ordering with Pakadarpana!*\n\n🧾 *Order ID:* #" + str(order_id) + "\n👤 *Customer:* " + str(cust_name) + "\n📅 *Date:* " + str(ts) + "\n\n🛍️ *Items Ordered:*\n" + bullets + "\n\n💵 *Product Cost:* Rs." + str(round(sub, 2)) + "\n🚚 *Shipment Cost:* Rs." + str(round(ship, 2)) + "\n💰 *Grand Total:* *Rs." + str(round(total, 2)) + "*\n\n📍 *Delivery Address:* " + str(cust_address)
-    try:
-        grp_id = st.secrets.get("OWNER_WHATSAPP_GROUP_ID", "1203630000000000@g.us")
-    except Exception:
-        grp_id = "1203630000000000@g.us"
-    owner_msg = "🚨 *NEW ORDER — #" + str(order_id) + "*\n\n👤 *Customer:*
+    c1 = make_item("COFFEE", True, "Estate Roasted Filter Coffee", w_pure, p_pure, "☕ Shade-Grown Estate Roast", "South Indian Artisanal Blend", d_cof, IMG_COFFEE, blends)
+    c2 = make_item("PEPPER", False, "Black Pepper", w_pep, p_pep, "🔥 High-Piperine Harvest", "Sun-Dried Estate Black Gold", d_pep, IMG_PEPPER)
+    c3 = make_item("CARDAMOM", False, "Cardamom", "100g", p_card, "🏆 8mm+ Bold Export Grade", "Western Ghats Green Pods", d_crd, IMG_CARDAMOM)
+    c4 = make_item("CINNAMON", False, "Cinnamon", "100g", p_cin, "🌿 Pure Aromatic Bark", "Sweet & Fragrant Quills", d_cin, IMG_CINNAMON)
+    c5 = make_item("CLOVE", False, "Hand-Picked Whole Cloves", "50g", p_clv, "✨ Oil-Rich Whole Buds", "Hand-Sort
