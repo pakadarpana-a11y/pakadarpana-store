@@ -5,10 +5,15 @@ import json
 import csv
 import io
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 
 st.set_page_config(page_title="Pakadarpana")
 SS = st.session_state
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+def now_ist():
+    return datetime.now(IST)
 
 SHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
 ADMINS = ["MRM", "HNR", "SRS", "ABS"]
@@ -395,7 +400,7 @@ def dispatch_order(info):
 
     NL = chr(10)
     SEP = "--------------------------------"
-    ts = datetime.now().strftime("%d %b %Y, %I:%M %p")
+    ts = now_ist().strftime("%d %b %Y, %I:%M %p IST")
     one_addr = " ".join(str(ca).splitlines()).strip()
     if d_mode == "Pickup / Delivery":
         full_addr = "Pickup / Direct Delivery"
@@ -796,7 +801,7 @@ elif SS.active_tab == "📦 Orders":
                     st.rerun()
 
                 if ac_right.button("✅ Place Admin Order", type="primary"):
-                    oid = datetime.now().strftime("PKD%m%d%H%M%S")
+                    oid = now_ist().strftime("PKD%m%d%H%M%S")
                     p_by_tag = "Admin (" + adm_id + ")"
                     inf = dict(oid=oid, cname=v_n, cphone=v_p)
                     inf["caddr"] = c_addr
@@ -811,7 +816,7 @@ elif SS.active_tab == "📦 Orders":
                     with st.spinner("Dispatching to Admin WhatsApp Group..."):
                         res = dispatch_order(inf)
                         ok_c, ok_o, c_pr, o_pr = res
-                        rdt = datetime.now().strftime("%d-%b-%Y %I:%M %p")
+                        rdt = now_ist().strftime("%d-%b-%Y %I:%M %p IST")
                         snp = SS.cart.copy()
                         orec = dict(order_id=oid, date=rdt, phone=v_p)
                         orec["customer_name"] = v_n
@@ -989,7 +994,7 @@ elif SS.active_tab == "📦 Orders":
                     else:
                         SS.saved_addr = clean_addr
                         SS.saved_pin = clean_pin
-                        oid = datetime.now().strftime("PKD%m%d%H%M%S")
+                        oid = now_ist().strftime("PKD%m%d%H%M%S")
                         inf = dict(oid=oid, cname=v_n, cphone=v_p)
                         inf["caddr"] = clean_addr
                         inf["cpin"] = clean_pin
@@ -1003,7 +1008,7 @@ elif SS.active_tab == "📦 Orders":
                         with st.spinner("Generating Invoice & Sending WhatsApp..."):
                             res = dispatch_order(inf)
                             ok_c, ok_o, c_pr, o_pr = res
-                            rdt = datetime.now().strftime("%d-%b-%Y %I:%M %p")
+                            rdt = now_ist().strftime("%d-%b-%Y %I:%M %p IST")
                             snp = SS.cart.copy()
                             orec = dict(order_id=oid, date=rdt, phone=v_p)
                             orec["customer_name"] = v_n
