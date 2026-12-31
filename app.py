@@ -16,6 +16,82 @@ IST = timezone(timedelta(hours=5, minutes=30))
 def now_ist():
     return datetime.now(IST)
 
+def render_coffee_pour_animation():
+    svg_parts = [
+        "<div style='text-align:center;padding:12px;background:#fdf8f2;",
+        "border:1px solid #e6d5c3;border-radius:12px;margin:8px 0;'>",
+        "<svg width='240' height='210' viewBox='0 0 240 210' ",
+        "xmlns='http://www.w3.org/2000/svg'>",
+        "<defs>",
+        "<linearGradient id='brass' x1='0%' y1='0%' x2='100%' y2='0%'>",
+        "<stop offset='0%' stop-color='#d4af37'/>",
+        "<stop offset='50%' stop-color='#fff3b0'/>",
+        "<stop offset='100%' stop-color='#aa7c11'/>",
+        "</linearGradient>",
+        "<linearGradient id=' roast' x1='0%' y1='0%' x2='100%' y2='0%'>",
+        "<stop offset='0%' stop-color='#3b1e08'/>",
+        "<stop offset='50%' stop-color='#6f3e18'/>",
+        "<stop offset='100%' stop-color='#2a1405'/>",
+        "</linearGradient>",
+        "</defs>",
+        "<g>",
+        "<animateTransform attributeName='transform' type='rotate' ",
+        "values='-18 105 42; -32 105 42; -18 105 42' ",
+        "dur='3.2s' repeatCount='indefinite'/>",
+        "<ellipse cx='85' cy='38' rx='42' ry='10' fill='url(#brass)' ",
+        "stroke='#8a620a' stroke-width='1.5'/>",
+        "<path d='M52 38 Q85 56 118 38' fill='url(#brass)'/>",
+        "<ellipse cx='88' cy='37' rx='32' ry='6' fill='#4b2509'/>",
+        "</g>",
+        "<path d='M116 48 Q122 105 120 158' stroke='#4b2509' ",
+        "stroke-width='7' stroke-linecap='round' fill='none'>",
+        "<animate attributeName='stroke-width' values='6;9;6' ",
+        "dur='0.7s' repeatCount='indefinite'/>",
+        "</path>",
+        "<path d='M117 50 Q121 105 120 158' stroke='#c88a4b' ",
+        "stroke-width='2.5' stroke-dasharray='8 6' fill='none'>",
+        "<animate attributeName='stroke-dashoffset' values='28;0' ",
+        "dur='0.45s' repeatCount='indefinite'/>",
+        "</path>",
+        "<ellipse cx='120' cy='188' rx='54' ry='11' fill='url(#brass)' ",
+        "stroke='#8a620a' stroke-width='1.5'/>",
+        "<path d='M88 134 L95 184 Q120 192 145 184 L152 134 Z' ",
+        "fill='url(#brass)' stroke='#8a620a' stroke-width='1.5'/>",
+        "<ellipse cx='120' cy='134' rx='32' ry='7' fill='#3b1e08' ",
+        "stroke='#8a620a' stroke-width='1.2'/>",
+        "<ellipse cx='120' cy='133' rx='29' ry='5.5' fill='#f5ebe1'>",
+        "<animate attributeName='ry' values='3.5;6.5;4.5' ",
+        "dur='1.6s' repeatCount='indefinite'/>",
+        "</ellipse>",
+        "<circle cx='112' cy='132' r='2.5' fill='#fffaf5' opacity='0.85'>",
+        "<animate attributeName='r' values='1.5;3.2;1.5' ",
+        "dur='1.1s' repeatCount='indefinite'/>",
+        "</circle>",
+        "<circle cx='127' cy='134' r='2' fill='#fffaf5' opacity='0.85'>",
+        "<animate attributeName='r' values='2.8;1.2;2.8' ",
+        "dur='1.3s' repeatCount='indefinite'/>",
+        "</circle>",
+        "<path d='M106 122 Q100 104 108 88' stroke='#b89f8a' ",
+        "stroke-width='2' fill='none' opacity='0.65'>",
+        "<animate attributeName='d' ",
+        "values='M106 122 Q100 104 108 88;M106 122 Q112 104 104 84;",
+        "M106 122 Q100 104 108 88' dur='2.2s' repeatCount='indefinite'/>",
+        "</path>",
+        "<path d='M134 120 Q140 102 132 86' stroke='#b89f8a' ",
+        "stroke-width='2' fill='none' opacity='0.65'>",
+        "<animate attributeName='d' ",
+        "values='M134 120 Q140 102 132 86;M134 120 Q128 102 136 82;",
+        "M134 120 Q140 102 132 86' dur='2.5s' repeatCount='indefinite'/>",
+        "</path>",
+        "</svg>",
+        "<div style='color:#4b2509;font-weight:700;font-size:15px;",
+        "margin-top:4px;'>☕ Fresh Chikmagalur Filter Coffee Brewing...</div>",
+        "<div style='color:#7c5e44;font-size:12px;'>",
+        "Authentic Davara-Tumbler Pour • Order Confirmed!</div>",
+        "</div>",
+    ]
+    st.markdown("".join(svg_parts), unsafe_allow_html=True)
+
 SHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
 FARM_FOLDER_ID = "1N10NLwa0ho2EIGjCOq8MmBn-YN-vLpXZ"
 PROD_FOLDER_ID = "15_x7mZ0UMVny0TDjivHSLUajeiZ4w-_a"
@@ -652,6 +728,10 @@ if "adm_cust_addr" not in SS:
     SS.adm_cust_addr = ""
 if "adm_cust_pin" not in SS:
     SS.adm_cust_pin = ""
+if "prev_sel" not in SS:
+    SS.prev_sel = dict()
+if "gal_idx" not in SS:
+    SS.gal_idx = 0
 
 PRODUCTS = get_catalog()
 SKU_MAP = build_sku_map(PRODUCTS)
@@ -718,10 +798,26 @@ if SS.active_tab == "🛍️ Products":
                     lbls = [o["label"] for o in opts]
                     rk = "sel_" + prod["id"]
                     s_l = st.radio(prod["sel_title"], lbls, key=rk)
+                    prev_l = SS.prev_sel.get(prod["id"], s_l)
+                    if prev_l != s_l:
+                        for o in opts:
+                            oid_clr = o["id"]
+                            if oid_clr in SS.cart:
+                                del SS.cart[oid_clr]
+                            SS["qty_" + oid_clr] = 0
+                        SS.prev_sel[prod["id"]] = s_l
+                    else:
+                        SS.prev_sel[prod["id"]] = s_l
                     s_opt = None
                     for o in opts:
                         if s_opt is None or o["label"] == s_l:
                             s_opt = o
+                    for o in opts:
+                        if o["id"] != s_opt["id"]:
+                            oid_other = o["id"]
+                            if oid_other in SS.cart:
+                                del SS.cart[oid_other]
+                            SS["qty_" + oid_other] = 0
                 else:
                     s_opt = None
                     for o in opts:
@@ -782,8 +878,7 @@ elif SS.active_tab == "📦 Orders":
         if not SS.cart:
             if SS.last_confirmed_id:
                 if SS.show_balloons:
-                    st.balloons()
-                    SS.show_balloons = False
+                    render_coffee_pour_animation()
                 oid = SS.last_confirmed_id
                 st.button("✅ Order Placed", disabled=True)
                 msg_ok = "🎉 Admin Order #" + oid + " Confirmed! Sent to Admin WhatsApp Group."
@@ -1032,8 +1127,7 @@ elif SS.active_tab == "📦 Orders":
         if not SS.cart:
             if SS.last_confirmed_id:
                 if SS.show_balloons:
-                    st.balloons()
-                    SS.show_balloons = False
+                    render_coffee_pour_animation()
                 oid = SS.last_confirmed_id
                 st.button("✅ Order Placed", disabled=True)
                 st.success("🎉 Order #" + oid + " Confirmed! Invoice sent to WhatsApp.")
@@ -1102,14 +1196,14 @@ elif SS.active_tab == "📦 Orders":
                     d_addr = st.text_input(
                         "Street Address (House, Street, Area, City) *",
                         value=SS.saved_addr,
-                        placeholder=" ",
+                        placeholder="e.g., 1012 Gokhale Rd, RR Nagar, Blr",
                     )
                 with ad_right:
                     d_pin = st.text_input(
                         "PIN Code (6-Digit) *",
                         value=SS.saved_pin,
                         max_chars=6,
-                        placeholder=" ",
+                        placeholder="e.g., 560098",
                     )
 
                 a_c = list(st.columns(2))
@@ -1165,159 +1259,156 @@ elif SS.active_tab == "📦 Orders":
                         st.rerun()
 
 elif SS.active_tab == "🌿 About Us":
-    ab_cols = list(st.columns(2))
-    ab_l = ab_cols.pop(0)
-    ab_r = ab_cols.pop(0)
-    ab_l.subheader("🌿 From Our Chikmagalur Estate to Your Kitchen")
-    if ab_r.button("🔄 Load Latest Farm Photos"):
-        fetch_farm_gallery.clear()
-        fetch_prod_images.clear()
-        SS.img_ver = now_ist().strftime("%H%M%S")
-        st.rerun()
+    st.subheader("🌿 From Our Chikmagalur Estate to Your Kitchen")
     st.caption(
         "A story of passion, scientific cultivation, and uncompromised purity "
         "in the heart of the Western Ghats."
     )
 
+    with st.container(border=True):
+        top_ab = list(st.columns(2))
+        tab_l = top_ab.pop(0)
+        tab_r = top_ab.pop(0)
+        with tab_l:
+            st.markdown("#### 🌱 The Pakadarpana Revival Story")
+            s1 = (
+                "**Pakadarpana** was born when two agricultural enthusiasts "
+                "acquired a heritage plantation in Chikmagalur to revive "
+                "traditional **Coffee, Black Pepper, and Cardamom** through "
+                "**sustainable farming and scientific agronomy**."
+            )
+            s2 = (
+                "Supported wholeheartedly by their spouses and families, "
+                "every product on this portal is **100% grown, hand-picked, "
+                "sun-dried, and packaged by us on our own estate**."
+            )
+            st.write(s1)
+            st.write(s2)
+        with tab_r:
+            st.image(I_HERO, width=280)
+            st.markdown(
+                "> **Our Guiding Promise:** *What goes into our own family "
+                "kitchen is the exact same harvest delivered to your kitchen "
+                "— pure and farm-fresh.*"
+            )
+
+    with st.container(border=True):
+        st.markdown("#### 🏆 Our Signature Estate Harvests & Nature Stay")
+        h_cols = list(st.columns(3))
+        hc1 = h_cols.pop(0)
+        hc2 = h_cols.pop(0)
+        hc3 = h_cols.pop(0)
+        with hc1:
+            st.image(I_COFF, width=130)
+            st.markdown("**☕ Chikmagalur Coffee**")
+            st.caption(
+                "**Arabica** for rich flavor & **Robusta** for bold taste. "
+                "Available in **100% Pure**, **90/10**, or **80/20 Chicory** "
+                "blends. Rare **Kopi Luwak (Civet Coffee)** prepared on "
+                "special orders."
+            )
+        with hc2:
+            st.image(I_CARD, width=130)
+            st.markdown("**🏆 Heirloom Cardamom**")
+            st.caption(
+                "Indigenous Western Ghats variety grown for 100s of years. "
+                "Naturally pale green to golden-orange buds, hand-plucked and "
+                "dried to retain **8%–12% moisture** for intense aroma."
+            )
+        with hc3:
+            st.image(I_PEPP, width=130)
+            st.markdown("**🔥 Native Black & White Pepper**")
+            st.caption(
+                "Native *Piper nigrum* prized for **5%–7% piperine** sharp "
+                "pungency. Sun-dried unripe berries yield bold **Black Pepper**; "
+                "retted ripe berries yield earthy **White Pepper**."
+            )
+        st.divider()
+        st.markdown(
+            "🏡 **Coming Soon — The Pakadarpana Nature Stay:** An immersive "
+            "farm stay right inside our Chikmagalur estate, operational soon!"
+        )
+
     farm_imgs = list(fetch_farm_gallery(SS.img_ver))
-    if farm_imgs:
-        top_scenic = farm_imgs.pop(0)
-        farm_imgs.append(top_scenic)
-        st.image(top_scenic, use_container_width=True)
-    else:
-        st.image(I_HERO, use_container_width=True)
+    if not farm_imgs:
+        farm_imgs = [I_HERO, I_COFF, I_CARD, I_PEPP]
+
+    st.markdown("#### 📸 Estate & Farm Photo Gallery")
+    st.caption(
+        "Click any thumbnail cell below to view or use ⬅️ Prev / Next ➡️ "
+        "to browse our Chikmagalur farm."
+    )
+
+    total_g = len(farm_imgs)
+    if SS.gal_idx >= total_g or SS.gal_idx < 0:
+        SS.gal_idx = 0
 
     with st.container(border=True):
-        st.markdown("#### 🌱 The Pakadarpana Story: Revival in the Western Ghats")
-        s1 = (
-            "**Pakadarpana** was born when two agricultural enthusiasts set out "
-            "to Chikmagalur and acquired a heritage plantation with a singular dream: "
-            "to revive traditional **Coffee, Black Pepper, and Cardamom** cultivation "
-            "through **sustainable farming and scientific agronomy**."
-        )
-        s2 = (
-            "Backed wholeheartedly by their spouses and families, every inch of the "
-            "estate was nurtured back to vibrant life. We do not trade or source from "
-            "middlemen—every product on this portal is **100% grown, harvested, "
-            "hand-picked, sun-dried, and packaged by us on our own farm**."
-        )
-        s3 = (
-            "> **Our Guiding Promise:** *What goes into our own family kitchen "
-            "is the exact same harvest delivered to your kitchen—pure, unblended, "
-            "and farm-fresh.*"
-        )
-        st.write(s1)
-        st.write(s2)
-        st.markdown(s3)
+        t_idx = 0
+        while t_idx < total_g:
+            row_c = list(st.columns(4))
+            c_step = 0
+            while c_step < 4 and t_idx < total_g:
+                cell = row_c.pop(0)
+                cur_i = t_idx
+                img_u = None
+                k_i = 0
+                for u_item in farm_imgs:
+                    if k_i == cur_i:
+                        img_u = u_item
+                    k_i = k_i + 1
+                with cell:
+                    st.image(img_u, width=120)
+                    btn_lbl = (
+                        "🔍 Viewing #" + str(cur_i + 1)
+                        if cur_i == SS.gal_idx
+                        else "🖼️ View #" + str(cur_i + 1)
+                    )
+                    b_type = "primary" if cur_i == SS.gal_idx else "secondary"
+                    if st.button(
+                        btn_lbl,
+                        key="gal_thumb_" + str(cur_i),
+                        type=b_type,
+                    ):
+                        SS.gal_idx = cur_i
+                        st.rerun()
+                t_idx = t_idx + 1
+                c_step = c_step + 1
 
-    if farm_imgs:
-        st.markdown("#### 📸 Scenic Views from Our Chikmagalur Farm")
-        g_idx = 0
-        total_f = len(farm_imgs)
-        while g_idx < total_f:
-            g_cols = list(st.columns(2))
-            gl = g_cols.pop(0)
-            gr = g_cols.pop(0)
-            with gl:
-                u_a = farm_imgs.pop(0)
-                farm_imgs.append(u_a)
-                st.image(u_a, use_container_width=True)
-            g_idx = g_idx + 1
-            if g_idx < total_f:
-                with gr:
-                    u_b = farm_imgs.pop(0)
-                    farm_imgs.append(u_b)
-                    st.image(u_b, use_container_width=True)
-                g_idx = g_idx + 1
-
-    st.markdown("#### 🏆 Our Signature Estate Harvests")
-
-    with st.container(border=True):
-        c_cf = list(st.columns(2))
-        cf_l = c_cf.pop(0)
-        cf_r = c_cf.pop(0)
-        with cf_l:
-            st.image(I_COFF, use_container_width=True)
-        with cf_r:
-            st.markdown("##### ☕ Custom-Crafted Chikmagalur Coffee")
-            st.caption("Arabica Richness • Robusta Body • Rare Kopi Luwak")
-            cf_p1 = (
-                "We cultivate both **high-elevation Arabica** (celebrated for its "
-                "deep, aromatic flavor) and **estate Robusta** (prized for its bold, "
-                "full-bodied taste and rich crema)."
-            )
-            cf_p2 = (
-                "Whether you love **100% Pure Coffee** or a classic **90/10 or 80/20 "
-                "Chicory filter blend**, we craft every batch to perfection. "
-                "We also offer authentic **Kopi Luwak (Civet Coffee)**—prepared "
-                "exclusively on special bespoke orders."
-            )
-            st.write(cf_p1)
-            st.write(cf_p2)
-
-    with st.container(border=True):
-        c_cd = list(st.columns(2))
-        cd_l = c_cd.pop(0)
-        cd_r = c_cd.pop(0)
-        with cd_l:
-            st.image(I_CARD, use_container_width=True)
-        with cd_r:
-            st.markdown("##### 🏆 Heritage Western Ghats Cardamom")
-            st.caption("Indigenous Heirloom Variety • 8%–12% Moisture-Locked Aroma")
-            cd_p1 = (
-                "Grown in the cool, misty micro-climate of our estate valleys, our "
-                "cardamom is an **authentic indigenous Western Ghats variety** "
-                "cultivated here for hundreds of years."
-            )
-            cd_p2 = (
-                "Unlike artificially dyed pods, our heirloom buds naturally ripen "
-                "from **pale green to a golden-orange hue**. Every pod is "
-                "hand-plucked at peak maturity and dried carefully to retain **"
-                "8% to 12% natural moisture**—locking in volatile essential oils "
-                "and an unmistakable sweet, rich aroma."
-            )
-            st.write(cd_p1)
-            st.write(cd_p2)
-
-    with st.container(border=True):
-        c_pp = list(st.columns(2))
-        pp_l = c_pp.pop(0)
-        pp_r = c_pp.pop(0)
-        with pp_l:
-            st.image(I_PEPP, use_container_width=True)
-        with pp_r:
-            st.markdown("##### 🔥 Native Western Ghats Black & White Pepper")
-            st.caption("5%–7% High Piperine • Sun-Dried Black & Retted White Pepper")
-            pp_p1 = (
-                "The Western Ghats is the native home of black pepper (*Piper nigrum*), "
-                "prized for its **sharp, clean pungency (typically 5% to 7% piperine)**, "
-                "aromatic complexity, and dense, wrinkled peppercorns."
-            )
-            pp_p2 = (
-                "Sun-drying unripe/turning berries yields our classic dark, wrinkled "
-                "**Black Pepper** with a biting, lingering finish when freshly ground, "
-                "while retting ripe berries removes the outer skin for milder, earthy "
-                "**White Pepper**."
-            )
-            st.write(pp_p1)
-            st.write(pp_p2)
-
-    with st.container(border=True):
-        st.markdown("#### 🏡 Coming Soon: The Pakadarpana Nature Stay")
-        ns_txt = (
-            "Want to wake up to mist rolling over coffee blossoms, walk through "
-            "ancient pepper vines, and experience sustainable estate living firsthand? "
-            "We have created a serene **Nature Stay** right inside our Chikmagalur "
-            "farm that will be operational soon!"
-        )
-        st.write(ns_txt)
-        if st.button("🛍️ Explore Our Fresh Estate Harvest ➡️", type="primary"):
-            SS.active_tab = "🛍️ Products"
+        st.divider()
+        nav_c = list(st.columns(3))
+        nl = nav_c.pop(0)
+        nm = nav_c.pop(0)
+        nr = nav_c.pop(0)
+        if nl.button("⬅️ Previous Photo"):
+            SS.gal_idx = (SS.gal_idx - 1) % total_g
             st.rerun()
+        nm.markdown(
+            "**Photo " + str(SS.gal_idx + 1) + " of " + str(total_g) + "**"
+        )
+        if nr.button("Next Photo ➡️"):
+            SS.gal_idx = (SS.gal_idx + 1) % total_g
+            st.rerun()
+
+        active_img = None
+        k_a = 0
+        for u_item in farm_imgs:
+            if k_a == SS.gal_idx:
+                active_img = u_item
+            k_a = k_a + 1
+        if active_img:
+            st.image(active_img, width=520)
 
 elif SS.active_tab == "🔄 History":
     st.subheader("🔄 Your Past Orders")
     if SS.admin_user:
+        cloud_all = load_all_orders_from_gsheet()
+        if cloud_all:
+            existing_ids = [x["order_id"] for x in SS.order_history]
+            for co in cloud_all:
+                if co["order_id"] not in existing_ids:
+                    SS.order_history.append(co)
+
         f_opts = [
             "My Admin Orders (" + SS.admin_user + ")",
             "All Admins",
@@ -1327,18 +1418,7 @@ elif SS.active_tab == "🔄 History":
             "Admin (ABS)",
             "Customer Orders",
         ]
-        h_cols = list(st.columns(2))
-        hl = h_cols.pop(0)
-        hr = h_cols.pop(0)
-        sel_f = hl.selectbox("Filter Orders By", f_opts)
-        if hr.button("🔄 Sync All Orders from Google Sheet"):
-            cloud_all = load_all_orders_from_gsheet()
-            if cloud_all:
-                existing_ids = [x["order_id"] for x in SS.order_history]
-                for co in cloud_all:
-                    if co["order_id"] not in existing_ids:
-                        SS.order_history.append(co)
-                st.toast("Synced with Google Sheet!", icon="✅")
+        sel_f = st.selectbox("Filter Orders By", f_opts)
 
         my_o = []
         for o in SS.order_history:
@@ -1357,7 +1437,7 @@ elif SS.active_tab == "🔄 History":
                     my_o.append(o)
 
         if not my_o:
-            st.info("No matching orders found. Click 'Sync All Orders' above.")
+            st.info("No matching past orders found.")
         else:
             for past in reversed(my_o):
                 with st.container(border=True):
@@ -1402,14 +1482,12 @@ elif SS.active_tab == "🔄 History":
         st.info("Verify phone in Orders tab to view history.")
     else:
         vp = SS.verified_phone
-        if st.button("🔄 Sync History from Google Sheet"):
-            cloud_o = load_orders_from_gsheet(vp)
-            if cloud_o:
-                existing_ids = [x["order_id"] for x in SS.order_history]
-                for co in cloud_o:
-                    if co["order_id"] not in existing_ids:
-                        SS.order_history.append(co)
-                st.toast("Synced with Google Sheet!", icon="✅")
+        cloud_o = load_orders_from_gsheet(vp)
+        if cloud_o:
+            existing_ids = [x["order_id"] for x in SS.order_history]
+            for co in cloud_o:
+                if co["order_id"] not in existing_ids:
+                    SS.order_history.append(co)
         ah = SS.order_history
         my_o = [o for o in ah if o["phone"] == vp]
         if not my_o:
