@@ -1102,14 +1102,14 @@ elif SS.active_tab == "📦 Orders":
                     d_addr = st.text_input(
                         "Street Address (House, Street, Area, City) *",
                         value=SS.saved_addr,
-                        placeholder="e.g., 1012 Gokhale Rd, RR Nagar, Blr",
+                        placeholder=" ",
                     )
                 with ad_right:
                     d_pin = st.text_input(
                         "PIN Code (6-Digit) *",
                         value=SS.saved_pin,
                         max_chars=6,
-                        placeholder="e.g., 560098",
+                        placeholder=" ",
                     )
 
                 a_c = list(st.columns(2))
