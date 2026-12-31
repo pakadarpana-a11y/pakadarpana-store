@@ -323,10 +323,8 @@ if "saved_pin" not in SS:
     SS.saved_pin = ""
 if "last_confirmed_id" not in SS:
     SS.last_confirmed_id = ""
-if "last_sheet_ok" not in SS:
-    SS.last_sheet_ok = False
-if "last_sheet_log" not in SS:
-    SS.last_sheet_log = ""
+if "show_balloons" not in SS:
+    SS.show_balloons = False
 
 PRODUCTS = get_catalog()
 SKU_MAP = build_sku_map(PRODUCTS)
@@ -469,13 +467,12 @@ elif SS.active_tab == "📦 Orders":
         st.subheader("📦 Your Order Summary")
         if not SS.cart:
             if SS.last_confirmed_id:
+                if SS.show_balloons:
+                    st.balloons()
+                    SS.show_balloons = False
                 oid = SS.last_confirmed_id
                 st.button("✅ Order Placed", disabled=True)
                 st.success("🎉 Order #" + oid + " Confirmed! Sent to WhatsApp.")
-                if SS.last_sheet_ok:
-                    st.caption("✅ Order permanently saved to Google Sheet.")
-                elif SS.last_sheet_log == "NO_URL_IN_SECRETS":
-                    st.warning("⚠️ Add GSHEET_WEBHOOK_URL in Secrets.")
                 n_c = list(st.columns(2))
                 nc_left = n_c.pop(0)
                 nc_right = n_c.pop(0)
@@ -599,13 +596,12 @@ elif SS.active_tab == "📦 Orders":
                         orec["shipping_cost"] = sh_c
                         orec["grand_total"] = g_tot
                         SS.order_history.append(orec)
-                        sheet_ok, sheet_log = save_order_to_gsheet(orec)
+                        save_order_to_gsheet(orec)
                     SS.cart = dict()
                     for pid in SKU_MAP:
                         SS["qty_" + pid] = 0
                     SS.last_confirmed_id = oid
-                    SS.last_sheet_ok = sheet_ok
-                    SS.last_sheet_log = sheet_log
+                    SS.show_balloons = True
                     st.rerun()
 
 elif SS.active_tab == "🌿 About Us":
