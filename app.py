@@ -4,6 +4,7 @@ import random
 import json
 import csv
 import io
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 
@@ -16,6 +17,7 @@ def now_ist():
     return datetime.now(IST)
 
 SHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
+FARM_FOLDER_ID = "1N10NLwa0ho2EIGjCOq8MmBn-YN-vLpXZ"
 ADMINS = ["MRM", "HNR", "SRS", "ABS"]
 ADMIN_PASS = "Skanda@123"
 
@@ -26,6 +28,45 @@ I_PEPP = CDN + "1i1tNJbDq4GNmUnMIcugblkv14rU-gmqf=w800"
 I_CINN = CDN + "1vw3mJhK5JhJFkGBnABCA1RyZ-yd9FbDo=w800"
 I_CLOV = CDN + "1KW8s_0GVe2ARpLQJYWGvL8nLkyLbhNrd=w800"
 I_COFF = CDN + "13MRt6n4w5vfF2H9PDTcYQu3ZPdsInl53=w800"
+
+@st.cache_data(ttl=600)
+def fetch_farm_gallery():
+    u = (
+        "https://drive.google.com/embeddedfolderview?id="
+        + FARM_FOLDER_ID
+        + "#grid"
+    )
+    known = [
+        "19CBz2Na-n1yzq5SR3iKS9G6cOJiBijZo",
+        "18h2H1qnAQXTYu6ARMzH4HI0J1L2XFqAi",
+        "1i1tNJbDq4GNmUnMIcugblkv14rU-gmqf",
+        "1vw3mJhK5JhJFkGBnABCA1RyZ-yd9FbDo",
+        "1KW8s_0GVe2ARpLQJYWGvL8nLkyLbhNrd",
+        "13MRt6n4w5vfF2H9PDTcYQu3ZPdsInl53",
+    ]
+    found = []
+    try:
+        r = requests.get(u, timeout=8)
+        if r.status_code == 200:
+            raw_ids = re.findall(r"entry-([A-Za-z0-9_-]+)", r.text)
+            for fid in raw_ids:
+                if (
+                    len(fid) >= 25
+                    and fid != FARM_FOLDER_ID
+                    and fid not in found
+                ):
+                    found.append(fid)
+    except Exception:
+        pass
+    out = []
+    for fid in found:
+        if fid not in known:
+            out.append(CDN + fid + "=w1000")
+    for fid in known:
+        u_img = CDN + fid + "=w1000"
+        if u_img not in out:
+            out.append(u_img)
+    return out
 
 def mk_opt(oid, label, weight_g, price, ship):
     o = dict()
@@ -1030,7 +1071,142 @@ elif SS.active_tab == "📦 Orders":
                         st.rerun()
 
 elif SS.active_tab == "🌿 About Us":
-    st.subheader("🌿 About Us")
+    st.image(I_HERO, use_container_width=True)
+    st.subheader("🌿 From Our Chikmagalur Estate to Your Kitchen")
+    st.caption(
+        "A story of passion, scientific cultivation, and uncompromised purity "
+        "in the heart of the Western Ghats."
+    )
+
+    farm_imgs = fetch_farm_gallery()
+
+    with st.container(border=True):
+        st.markdown("#### 🌱 The Pakadarpana Story: Revival in the Western Ghats")
+        s1 = (
+            "**Pakadarpana** was born when two agricultural enthusiasts set out "
+            "to Chikmagalur and acquired a heritage plantation with a singular dream: "
+            "to revive traditional **Coffee, Black Pepper, and Cardamom** cultivation "
+            "through **sustainable farming and scientific agronomy**."
+        )
+        s2 = (
+            "Backed wholeheartedly by their spouses and families, every inch of the "
+            "estate was nurtured back to vibrant life. We do not trade or source from "
+            "middlemen—every product on this portal is **100% grown, harvested, "
+            "hand-picked, sun-dried, and packaged by us on our own farm**."
+        )
+        s3 = (
+            "> **Our Guiding Promise:** *What goes into our own family kitchen "
+            "is the exact same harvest delivered to your kitchen—pure, unblended, "
+            "and farm-fresh.*"
+        )
+        st.write(s1)
+        st.write(s2)
+        st.markdown(s3)
+
+    if len(farm_imgs) >= 2:
+        st.markdown("#### 📸 Glimpses from Our Chikmagalur Farm & Harvest")
+        g_idx = 0
+        max_show = min(len(farm_imgs), 6)
+        while g_idx < max_show:
+            g_cols = list(st.columns(2))
+            gl = g_cols.pop(0)
+            gr = g_cols.pop(0)
+            with gl:
+                u_a = farm_imgs.pop(0)
+                farm_imgs.append(u_a)
+                st.image(u_a, use_container_width=True)
+            g_idx = g_idx + 1
+            if g_idx < max_show:
+                with gr:
+                    u_b = farm_imgs.pop(0)
+                    farm_imgs.append(u_b)
+                    st.image(u_b, use_container_width=True)
+                g_idx = g_idx + 1
+
+    st.markdown("#### 🏆 Our Signature Estate Harvests")
+
+    with st.container(border=True):
+        c_cf = list(st.columns(2))
+        cf_l = c_cf.pop(0)
+        cf_r = c_cf.pop(0)
+        with cf_l:
+            st.image(I_COFF, use_container_width=True)
+        with cf_r:
+            st.markdown("##### ☕ Custom-Crafted Chikmagalur Coffee")
+            st.caption("Arabica Richness • Robusta Body • Rare Kopi Luwak")
+            cf_p1 = (
+                "We cultivate both **high-elevation Arabica** (celebrated for its "
+                "deep, aromatic flavor) and **estate Robusta** (prized for its bold, "
+                "full-bodied taste and rich crema)."
+            )
+            cf_p2 = (
+                "Whether you love **100% Pure Coffee** or a classic **90/10 or 80/20 "
+                "Chicory filter blend**, we craft every batch to perfection. "
+                "We also offer authentic **Kopi Luwak (Civet Coffee)**—prepared "
+                "exclusively on special bespoke orders."
+            )
+            st.write(cf_p1)
+            st.write(cf_p2)
+
+    with st.container(border=True):
+        c_cd = list(st.columns(2))
+        cd_l = c_cd.pop(0)
+        cd_r = c_cd.pop(0)
+        with cd_l:
+            st.image(I_CARD, use_container_width=True)
+        with cd_r:
+            st.markdown("##### 🏆 Heritage Western Ghats Cardamom")
+            st.caption("Indigenous Heirloom Variety • 8%–12% Moisture-Locked Aroma")
+            cd_p1 = (
+                "Grown in the cool, misty micro-climate of our estate valleys, our "
+                "cardamom is an **authentic indigenous Western Ghats variety** "
+                "cultivated here for hundreds of years."
+            )
+            cd_p2 = (
+                "Unlike artificially dyed pods, our heirloom buds naturally ripen "
+                "from **pale green to a golden-orange hue**. Every pod is "
+                "hand-plucked at peak maturity and dried carefully to retain **"
+                "8% to 12% natural moisture**—locking in volatile essential oils "
+                "and an unmistakable sweet, rich aroma."
+            )
+            st.write(cd_p1)
+            st.write(cd_p2)
+
+    with st.container(border=True):
+        c_pp = list(st.columns(2))
+        pp_l = c_pp.pop(0)
+        pp_r = c_pp.pop(0)
+        with pp_l:
+            st.image(I_PEPP, use_container_width=True)
+        with pp_r:
+            st.markdown("##### 🔥 Native Western Ghats Black & White Pepper")
+            st.caption("5%–7% High Piperine • Sun-Dried Black & Retted White Pepper")
+            pp_p1 = (
+                "The Western Ghats is the native home of black pepper (*Piper nigrum*), "
+                "prized for its **sharp, clean pungency (typically 5% to 7% piperine)**, "
+                "aromatic complexity, and dense, wrinkled peppercorns."
+            )
+            pp_p2 = (
+                "Sun-drying unripe/turning berries yields our classic dark, wrinkled "
+                "**Black Pepper** with a biting, lingering finish when freshly ground, "
+                "while retting ripe berries removes the outer skin for milder, earthy "
+                "**White Pepper**."
+            )
+            st.write(pp_p1)
+            st.write(pp_p2)
+
+    with st.container(border=True):
+        st.markdown("#### 🏡 Coming Soon: The Pakadarpana Nature Stay")
+        ns_txt = (
+            "Want to wake up to mist rolling over coffee blossoms, walk through "
+            "ancient pepper vines, and experience sustainable estate living firsthand? "
+            "We have created a serene **Nature Stay** right inside our Chikmagalur "
+            "farm that will be operational soon!"
+        )
+        st.write(ns_txt)
+        if st.button("🛍️ Explore Our Fresh Estate Harvest ➡️", type="primary"):
+            SS.active_tab = "🛍️ Products"
+            st.rerun()
 
 elif SS.active_tab == "🔄 History":
     st.subheader("🔄 Your Past Orders")
