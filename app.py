@@ -51,7 +51,7 @@ def get_catalog():
     c1 = dict()
     c1["id"] = "COFFEE"
     c1["is_coffee"] = True
-    c1["name"] = "Estate Roasted Filter Coffee"
+    c1["name"] = "Chikmagalur Filter Coffee"
     c1["weight"] = w_p
     c1["price"] = p_p
     c1["badge"] = "☕ Shade-Grown Estate Roast"
@@ -330,11 +330,21 @@ PRODUCTS = get_catalog()
 SKU_MAP = build_sku_map(PRODUCTS)
 
 st.title("🌿 PAKADARPANA")
-st.caption("Pure Artisanal Spices & Estate Coffee")
+sub_t1 = "Pure Artisanal Spices & Estate Coffee "
+sub_t2 = "from our farm in Chikmagalur to your Kitchen"
+st.caption(sub_t1 + sub_t2)
 
-TABS = ["🛍️ Products", "📦 Orders", "🌿 About Us", "🔄 History"]
+TABS = ["🛍️ Products", "📦 Orders", "🔄 History", "🌿 About Us"]
+if SS.active_tab not in TABS:
+    SS.active_tab = "🛍️ Products"
 c_i = TABS.index(SS.active_tab)
-sel_t = st.radio("Nav", TABS, index=c_i, horizontal=True)
+sel_t = st.radio(
+    "Navigation",
+    TABS,
+    index=c_i,
+    horizontal=True,
+    label_visibility="collapsed",
+)
 if sel_t != SS.active_tab:
     SS.active_tab = sel_t
     st.rerun()
