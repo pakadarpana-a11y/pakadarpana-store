@@ -2,7 +2,6 @@ import streamlit as st
 import requests
 import random
 import json
-from urllib.parse import quote
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
@@ -322,6 +321,12 @@ if "saved_addr" not in SS:
     SS.saved_addr = ""
 if "saved_pin" not in SS:
     SS.saved_pin = ""
+if "last_confirmed_id" not in SS:
+    SS.last_confirmed_id = ""
+if "last_sheet_ok" not in SS:
+    SS.last_sheet_ok = False
+if "last_sheet_log" not in SS:
+    SS.last_sheet_log = ""
 
 PRODUCTS = get_catalog()
 SKU_MAP = build_sku_map(PRODUCTS)
@@ -395,6 +400,7 @@ if SS.active_tab == "🛍️ Products":
             r_sub = r_sub + (SKU_MAP[i]["price"] * q)
     st.divider()
     if tot_i > 0:
+        SS.last_confirmed_id = ""
         bm = "🛒 " + str(tot_i) + " pack(s) • Rs."
         st.success(bm + str(round(r_sub, 2)))
         if st.button("Proceed to Checkout ➡️", type="primary"):
@@ -462,10 +468,29 @@ elif SS.active_tab == "📦 Orders":
 
         st.subheader("📦 Your Order Summary")
         if not SS.cart:
-            st.warning("Your cart is currently empty.")
-            if st.button("⬅️ Browse Products"):
-                SS.active_tab = "🛍️ Products"
-                st.rerun()
+            if SS.last_confirmed_id:
+                oid = SS.last_confirmed_id
+                st.button("✅ Order Placed", disabled=True)
+                st.success("🎉 Order #" + oid + " Confirmed! Sent to WhatsApp.")
+                if SS.last_sheet_ok:
+                    st.caption("✅ Order permanently saved to Google Sheet.")
+                elif SS.last_sheet_log == "NO_URL_IN_SECRETS":
+                    st.warning("⚠️ Add GSHEET_WEBHOOK_URL in Secrets.")
+                n_c = list(st.columns(2))
+                nc_left = n_c.pop(0)
+                nc_right = n_c.pop(0)
+                if nc_left.button("🛍️ Start New Order"):
+                    SS.last_confirmed_id = ""
+                    SS.active_tab = "🛍️ Products"
+                    st.rerun()
+                if nc_right.button("🔄 View Past Orders"):
+                    SS.active_tab = "🔄 History"
+                    st.rerun()
+            else:
+                st.warning("Your cart is currently empty.")
+                if st.button("⬅️ Browse Products"):
+                    SS.active_tab = "🛍️ Products"
+                    st.rerun()
         else:
             p_sub = 0.0
             i_lines = []
@@ -578,21 +603,10 @@ elif SS.active_tab == "📦 Orders":
                     SS.cart = dict()
                     for pid in SKU_MAP:
                         SS["qty_" + pid] = 0
-                    st.balloons()
-                    st.success("🎉 Order #" + oid + " Confirmed!")
-                    if sheet_ok:
-                        st.success("✅ Order permanently saved to Google Sheet (`Orders` tab)!")
-                    elif sheet_log == "NO_URL_IN_SECRETS":
-                        st.warning("⚠️ To save to Google Sheets, add `GSHEET_WEBHOOK_URL` in Streamlit Secrets.")
-                    else:
-                        st.warning("⚠️ Google Sheet sync status: " + str(sheet_log)[:120])
-                    wa_url = "https://wa.me/918618628460?text=" + quote(c_pr)
-                    st.link_button("📲 Open Receipt in WhatsApp", wa_url)
-                    with st.expander("📲 Sent WhatsApp Messages"):
-                        st.markdown("**1️⃣ Sent to Customer:**")
-                        st.code(c_pr)
-                        st.markdown("**2️⃣ Sent to Owner Group:**")
-                        st.code(o_pr)
+                    SS.last_confirmed_id = oid
+                    SS.last_sheet_ok = sheet_ok
+                    SS.last_sheet_log = sheet_log
+                    st.rerun()
 
 elif SS.active_tab == "🌿 About Us":
     st.subheader("🌿 About Us")
@@ -634,6 +648,7 @@ elif SS.active_tab == "🔄 History":
                     bk = "repeat_" + oid
                     if st.button("🔄 Load & Modify", key=bk):
                         SS.cart = past["cart_snapshot"].copy()
+                        SS.last_confirmed_id = ""
                         if past.get("address"):
                             SS.saved_addr = past["address"]
                         if past.get("pin_code"):
