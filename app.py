@@ -11,6 +11,9 @@ st.set_page_config(page_title="Pakadarpana")
 SS = st.session_state
 
 SHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
+ADMINS = ["MRM", "HNR", "SRS", "ABS"]
+ADMIN_PASS = "Skanda@123"
+
 CDN = "https://lh3.googleusercontent.com/d/"
 I_HERO = CDN + "19CBz2Na-n1yzq5SR3iKS9G6cOJiBijZo=w1200"
 I_CARD = CDN + "18h2H1qnAQXTYu6ARMzH4HI0J1L2XFqAi=w800"
@@ -150,7 +153,7 @@ def get_catalog():
     meta_list.append(m2)
 
     m3 = dict(key="cardamom", id="CARDAMOM", name="Cardamom")
-    m3["badge"] = "🏆 Carefully dried to retain 8% to 12% moisture for rich aroma"
+    m3["badge"] = "🏆 8mm+ Bold Export Grade"
     m3["tag"] = "Western Ghats Green Pods"
     m3["desc"] = "Bold green pods bursting with sweet oils."
     m3["img"] = I_CARD
@@ -265,6 +268,7 @@ def save_order_to_gsheet(orec):
     pld["shipping_cost"] = orec["shipping_cost"]
     pld["grand_total"] = orec["grand_total"]
     pld["cart_json"] = json.dumps(orec["cart_snapshot"])
+    pld["placed_by"] = orec.get("placed_by", "Customer")
     try:
         r = requests.get(w_url, params=pld, timeout=15)
         ok = r.status_code == 200 and "SAVED_OK" in r.text
@@ -272,7 +276,32 @@ def save_order_to_gsheet(orec):
     except Exception as e:
         return (False, str(e))
 
-def load_orders_from_gsheet(phone_str):
+def parse_gsheet_row(row):
+    rec = dict()
+    rec["order_id"] = str(row.get("order_id", ""))
+    rec["date"] = str(row.get("date", ""))
+    rec["phone"] = str(row.get("phone", "")).strip()
+    rec["customer_name"] = str(row.get("customer_name", ""))
+    rec["address"] = str(row.get("address", ""))
+    rec["pin_code"] = str(row.get("pin_code", ""))
+    isum = str(row.get("items_summary", ""))
+    rec["items_lines"] = isum.split(" | ") if isum else []
+    psub = row.get("product_subtotal", 0.0)
+    rec["product_subtotal"] = float(psub)
+    sh_c = row.get("shipping_cost", 0.0)
+    rec["shipping_cost"] = float(sh_c)
+    gtot = row.get("grand_total", 0.0)
+    rec["grand_total"] = float(gtot)
+    c_js = str(row.get("cart_json", ""))
+    try:
+        rec["cart_snapshot"] = json.loads(c_js)
+    except Exception:
+        rec["cart_snapshot"] = dict()
+    p_by = str(row.get("placed_by", "")).strip()
+    rec["placed_by"] = p_by if p_by else "Customer"
+    return rec
+
+def load_all_orders_from_gsheet():
     try:
         w_url = st.secrets.get("GSHEET_WEBHOOK_URL", "")
     except Exception:
@@ -286,31 +315,20 @@ def load_orders_from_gsheet(phone_str):
         rows = r.json()
         out = []
         for row in rows:
-            r_ph = str(row.get("phone", "")).strip()
-            if r_ph == str(phone_str).strip():
-                rec = dict()
-                rec["order_id"] = str(row.get("order_id", ""))
-                rec["date"] = str(row.get("date", ""))
-                rec["phone"] = r_ph
-                rec["address"] = str(row.get("address", ""))
-                rec["pin_code"] = str(row.get("pin_code", ""))
-                isum = str(row.get("items_summary", ""))
-                rec["items_lines"] = isum.split(" | ") if isum else []
-                psub = row.get("product_subtotal", 0.0)
-                rec["product_subtotal"] = float(psub)
-                sh_c = row.get("shipping_cost", 0.0)
-                rec["shipping_cost"] = float(sh_c)
-                gtot = row.get("grand_total", 0.0)
-                rec["grand_total"] = float(gtot)
-                c_js = str(row.get("cart_json", ""))
-                try:
-                    rec["cart_snapshot"] = json.loads(c_js)
-                except Exception:
-                    rec["cart_snapshot"] = dict()
-                out.append(rec)
+            if row.get("order_id"):
+                out.append(parse_gsheet_row(row))
         return out
     except Exception:
         return []
+
+def load_orders_from_gsheet(phone_str):
+    all_o = load_all_orders_from_gsheet()
+    out = []
+    target_ph = str(phone_str).strip()
+    for rec in all_o:
+        if rec["phone"] == target_ph:
+            out.append(rec)
+    return out
 
 def send_whatsapp_text(recipient, text_body):
     try:
@@ -371,12 +389,18 @@ def dispatch_order(info):
     sub = info["sub"]
     ship = info["ship"]
     tot = info["tot"]
+    is_adm = info.get("is_admin", False)
+    p_by = info.get("placed_by", "Customer")
+    d_mode = info.get("deliv_mode", "Shipment")
 
     NL = chr(10)
     SEP = "--------------------------------"
     ts = datetime.now().strftime("%d %b %Y, %I:%M %p")
     one_addr = " ".join(str(ca).splitlines()).strip()
-    full_addr = one_addr + " - PIN: " + str(cpin)
+    if d_mode == "Pickup / Delivery":
+        full_addr = "Pickup / Direct Delivery"
+    else:
+        full_addr = one_addr + " - PIN: " + str(cpin)
 
     inv_items = []
     idx_n = 1
@@ -386,7 +410,10 @@ def dispatch_order(info):
     items_block = NL.join(inv_items)
 
     sub_s = "Rs. " + str(int(round(sub)))
-    ship_s = "Rs. " + str(int(round(ship)))
+    if ship == 0:
+        ship_s = "Rs. 0 (" + d_mode + ")"
+    else:
+        ship_s = "Rs. " + str(int(round(ship)))
     tot_s = "Rs. " + str(int(round(tot)))
 
     cp = []
@@ -406,7 +433,7 @@ def dispatch_order(info):
     cp.append("Shipping Fee   : " + ship_s)
     cp.append("*GRAND TOTAL   : " + tot_s + "*")
     cp.append(SEP)
-    cp.append("*DELIVERY ADDRESS*")
+    cp.append("*DELIVERY DETAILS*")
     cp.append(full_addr)
     cp.append(SEP)
     cp.append("Thank you for shopping with Pakadarpana!")
@@ -423,6 +450,8 @@ def dispatch_order(info):
     op.append(SEP)
     op.append("Order ID   : #" + str(oid))
     op.append("Date       : " + str(ts))
+    op.append("Placed By  : " + str(p_by))
+    op.append("Mode       : " + str(d_mode))
     op.append("Customer   : " + str(cn))
     op.append("WhatsApp   : +" + str(cp_num))
     op.append(SEP)
@@ -433,9 +462,13 @@ def dispatch_order(info):
     op.append("Shipping Fee   : " + ship_s)
     op.append("*TOTAL PAYABLE : " + tot_s + "*")
     op.append(SEP)
-    op.append("*SHIP TO*")
+    op.append("*SHIP / DELIVER TO*")
     op.append(full_addr)
     owner_msg = NL.join(op)
+
+    if is_adm:
+        ok2, _ = send_whatsapp_text(grp, owner_msg)
+        return True, ok2, cust_msg, owner_msg
 
     with ThreadPoolExecutor(max_workers=2) as ex:
         f1 = ex.submit(send_whatsapp_text, cp_num, cust_msg)
@@ -468,11 +501,33 @@ if "last_confirmed_id" not in SS:
     SS.last_confirmed_id = ""
 if "show_balloons" not in SS:
     SS.show_balloons = False
+if "admin_user" not in SS:
+    SS.admin_user = ""
+if "adm_step_confirmed" not in SS:
+    SS.adm_step_confirmed = False
+if "adm_deliv_mode" not in SS:
+    SS.adm_deliv_mode = "Pickup / Delivery"
+if "adm_cust_name" not in SS:
+    SS.adm_cust_name = ""
+if "adm_cust_phone" not in SS:
+    SS.adm_cust_phone = ""
+if "adm_cust_addr" not in SS:
+    SS.adm_cust_addr = ""
+if "adm_cust_pin" not in SS:
+    SS.adm_cust_pin = ""
 
 PRODUCTS = get_catalog()
 SKU_MAP = build_sku_map(PRODUCTS)
 
-st.title("🌿 PAKADARPANA")
+top_cols = list(st.columns(2))
+tl_col = top_cols.pop(0)
+tr_col = top_cols.pop(0)
+with tl_col:
+    st.title("🌿 PAKADARPANA")
+with tr_col:
+    if SS.admin_user:
+        st.success("🛡️ Admin Mode: **" + SS.admin_user + "**")
+
 sub_t1 = "Pure Artisanal Spices & Estate Coffee "
 sub_t2 = "from our farm in Chikmagalur to your Kitchen"
 st.caption(sub_t1 + sub_t2)
@@ -573,13 +628,212 @@ if SS.active_tab == "🛍️ Products":
         bm3 = " = **Total: Rs." + str(int(r_tot)) + "**"
         st.success(bm1 + bm2 + bm3)
         if st.button("Proceed to Checkout ➡️", type="primary"):
+            SS.adm_step_confirmed = False
             SS.active_tab = "📦 Orders"
             st.rerun()
     else:
         st.info("👆 Select at least 1 product above.")
 
 elif SS.active_tab == "📦 Orders":
-    if not SS.auth_verified:
+    if SS.admin_user:
+        adm_id = SS.admin_user
+        st.subheader("🛡️ Admin Order Desk — " + adm_id)
+
+        if not SS.cart:
+            if SS.last_confirmed_id:
+                if SS.show_balloons:
+                    st.balloons()
+                    SS.show_balloons = False
+                oid = SS.last_confirmed_id
+                st.button("✅ Order Placed", disabled=True)
+                msg_ok = "🎉 Admin Order #" + oid + " Confirmed! Sent to Admin WhatsApp Group."
+                st.success(msg_ok)
+                n_c = list(st.columns(2))
+                nc_left = n_c.pop(0)
+                nc_right = n_c.pop(0)
+                if nc_left.button("🛍️ Start New Admin Order"):
+                    SS.last_confirmed_id = ""
+                    SS.adm_step_confirmed = False
+                    SS.active_tab = "🛍️ Products"
+                    st.rerun()
+                if nc_right.button("🔄 View Admin History"):
+                    SS.active_tab = "🔄 History"
+                    st.rerun()
+            else:
+                st.warning("Your cart is currently empty.")
+                if st.button("⬅️ Browse Products"):
+                    SS.active_tab = "🛍️ Products"
+                    st.rerun()
+        elif not SS.adm_step_confirmed:
+            with st.container(border=True):
+                st.markdown("**Step 1: Fulfillment Mode & Customer Details**")
+                m_opts = ["Pickup / Delivery", "Shipment"]
+                m_idx = 0 if SS.adm_deliv_mode == "Pickup / Delivery" else 1
+                sel_m = st.radio(
+                    "Select Fulfillment Mode *",
+                    m_opts,
+                    index=m_idx,
+                    horizontal=True,
+                )
+                SS.adm_deliv_mode = sel_m
+
+                c_cols = list(st.columns(2))
+                cc_left = c_cols.pop(0)
+                cc_right = c_cols.pop(0)
+                with cc_left:
+                    in_cn = st.text_input(
+                        "Customer Full Name *",
+                        value=SS.adm_cust_name,
+                    )
+                with cc_right:
+                    in_cp = st.text_input(
+                        "Customer 10-Digit Mobile *",
+                        value=SS.adm_cust_phone,
+                    )
+
+                in_ca = SS.adm_cust_addr
+                in_pin = SS.adm_cust_pin
+                if sel_m == "Shipment":
+                    ad_cols = list(st.columns(2))
+                    adl = ad_cols.pop(0)
+                    adr = ad_cols.pop(0)
+                    with adl:
+                        in_ca = st.text_input(
+                            "Street Address (House, Street, Area, City) *",
+                            value=SS.adm_cust_addr,
+                        )
+                    with adr:
+                        in_pin = st.text_input(
+                            "PIN Code (6-Digit) *",
+                            value=SS.adm_cust_pin,
+                            max_chars=6,
+                        )
+
+                b_cols = list(st.columns(2))
+                bl = b_cols.pop(0)
+                br = b_cols.pop(0)
+                if bl.button("⬅️ Edit Items"):
+                    SS.active_tab = "🛍️ Products"
+                    st.rerun()
+                if br.button("Confirm Details & View Summary ➡️", type="primary"):
+                    dgts = "".join(filter(str.isdigit, in_cp))
+                    if len(dgts) == 10:
+                        dgts = "91" + dgts
+                    if not in_cn.strip() or len(dgts) < 12:
+                        st.error("Enter valid Customer Name and 10-digit Mobile.")
+                    elif sel_m == "Shipment" and len(in_ca.strip()) < 5:
+                        st.error("Street Address is mandatory for Shipment.")
+                    elif sel_m == "Shipment" and (
+                        not in_pin.strip().isdigit() or len(in_pin.strip()) != 6
+                    ):
+                        st.error("6-Digit PIN Code is mandatory for Shipment.")
+                    else:
+                        SS.adm_cust_name = in_cn.strip()
+                        SS.adm_cust_phone = dgts
+                        if sel_m == "Shipment":
+                            SS.adm_cust_addr = in_ca.strip()
+                            SS.adm_cust_pin = in_pin.strip()
+                        else:
+                            SS.adm_cust_addr = "Pickup / Direct Delivery"
+                            SS.adm_cust_pin = "000000"
+                        SS.adm_step_confirmed = True
+                        st.rerun()
+        else:
+            d_mode = SS.adm_deliv_mode
+            v_n = SS.adm_cust_name
+            v_p = SS.adm_cust_phone
+            c_addr = SS.adm_cust_addr
+            c_pin = SS.adm_cust_pin
+
+            p_sub = 0.0
+            sh_c = 0.0
+            i_lines = []
+            tbl_rows = []
+            tbl_rows.append("| Item | Qty | Price | Ship | Total |")
+            tbl_rows.append("|:---|:---|:---|:---|:---|")
+
+            for pid, qty in SS.cart.items():
+                if pid in SKU_MAP:
+                    pr = SKU_MAP[pid]
+                    lc = pr["price"] * qty
+                    l_sh = 0.0 if d_mode == "Pickup / Delivery" else (pr["ship"] * qty)
+                    l_tot = lc + l_sh
+                    p_sub = p_sub + lc
+                    sh_c = sh_c + l_sh
+                    lcs = str(int(round(lc)))
+                    lshs = str(int(round(l_sh)))
+                    ltots = str(int(round(l_tot)))
+                    lp1 = pr["name"] + " (" + pr["weight"] + ")"
+                    lp2 = " x " + str(qty) + " = Rs." + lcs + " (+Rs." + lshs + " ship)"
+                    i_lines.append(lp1 + lp2)
+                    c1_s = "| " + lp1 + " | " + str(qty)
+                    c2_s = " | Rs." + lcs + " | Rs." + lshs
+                    c3_s = " | **Rs." + ltots + "** |"
+                    tbl_rows.append(c1_s + c2_s + c3_s)
+
+            g_tot = p_sub + sh_c
+            subs = str(int(round(p_sub)))
+            shps = str(int(round(sh_c)))
+            gts = str(int(round(g_tot)))
+
+            tbl_rows.append("| *Product Subtotal* | | **Rs." + subs + "** | | |")
+            tbl_rows.append("| *Total Shipping* | | | **Rs." + shps + "** | |")
+            tbl_rows.append("| **GRAND TOTAL** | | | | **Rs." + gts + "** |")
+
+            with st.container(border=True):
+                st.markdown("**📦 Order Summary (Admin: " + adm_id + ")**")
+                info_line = "👤 **Customer:** " + v_n + " (+" + v_p + ") • **Mode:** " + d_mode
+                st.caption(info_line)
+                if d_mode == "Shipment":
+                    st.caption("📍 **Ship To:** " + c_addr + " - PIN: " + c_pin)
+                st.markdown(chr(10).join(tbl_rows))
+
+                a_c = list(st.columns(2))
+                ac_left = a_c.pop(0)
+                ac_right = a_c.pop(0)
+                if ac_left.button("⬅️ Edit Customer Details"):
+                    SS.adm_step_confirmed = False
+                    st.rerun()
+
+                if ac_right.button("✅ Place Admin Order", type="primary"):
+                    oid = datetime.now().strftime("PKD%m%d%H%M%S")
+                    p_by_tag = "Admin (" + adm_id + ")"
+                    inf = dict(oid=oid, cname=v_n, cphone=v_p)
+                    inf["caddr"] = c_addr
+                    inf["cpin"] = c_pin
+                    inf["lines"] = i_lines
+                    inf["sub"] = p_sub
+                    inf["ship"] = sh_c
+                    inf["tot"] = g_tot
+                    inf["is_admin"] = True
+                    inf["placed_by"] = p_by_tag
+                    inf["deliv_mode"] = d_mode
+                    with st.spinner("Dispatching to Admin WhatsApp Group..."):
+                        res = dispatch_order(inf)
+                        ok_c, ok_o, c_pr, o_pr = res
+                        rdt = datetime.now().strftime("%d-%b-%Y %I:%M %p")
+                        snp = SS.cart.copy()
+                        orec = dict(order_id=oid, date=rdt, phone=v_p)
+                        orec["customer_name"] = v_n
+                        orec["address"] = c_addr
+                        orec["pin_code"] = c_pin
+                        orec["cart_snapshot"] = snp
+                        orec["items_lines"] = i_lines
+                        orec["product_subtotal"] = p_sub
+                        orec["shipping_cost"] = sh_c
+                        orec["grand_total"] = g_tot
+                        orec["placed_by"] = p_by_tag
+                        SS.order_history.append(orec)
+                        save_order_to_gsheet(orec)
+                    SS.cart = dict()
+                    for pid in SKU_MAP:
+                        SS["qty_" + pid] = 0
+                    SS.last_confirmed_id = oid
+                    SS.adm_step_confirmed = False
+                    SS.show_balloons = True
+                    st.rerun()
+
+    elif not SS.auth_verified:
         st.subheader("🔐 Verify Your WhatsApp Number")
         st.write("Verify your mobile number with a 4-digit PIN.")
         with st.container(border=True):
@@ -708,14 +962,14 @@ elif SS.active_tab == "📦 Orders":
                     d_addr = st.text_input(
                         "Street Address (House, Street, Area, City) *",
                         value=SS.saved_addr,
-                        placeholder="  ",
+                        placeholder="e.g., 1012 Gokhale Rd, RR Nagar, Blr",
                     )
                 with ad_right:
                     d_pin = st.text_input(
                         "PIN Code (6-Digit) *",
                         value=SS.saved_pin,
                         max_chars=6,
-                        placeholder="  ",
+                        placeholder="e.g., 560098",
                     )
 
                 a_c = list(st.columns(2))
@@ -743,6 +997,9 @@ elif SS.active_tab == "📦 Orders":
                         inf["sub"] = p_sub
                         inf["ship"] = sh_c
                         inf["tot"] = g_tot
+                        inf["is_admin"] = False
+                        inf["placed_by"] = "Customer"
+                        inf["deliv_mode"] = "Shipment"
                         with st.spinner("Generating Invoice & Sending WhatsApp..."):
                             res = dispatch_order(inf)
                             ok_c, ok_o, c_pr, o_pr = res
@@ -757,6 +1014,7 @@ elif SS.active_tab == "📦 Orders":
                             orec["product_subtotal"] = p_sub
                             orec["shipping_cost"] = sh_c
                             orec["grand_total"] = g_tot
+                            orec["placed_by"] = "Customer"
                             SS.order_history.append(orec)
                             save_order_to_gsheet(orec)
                         SS.cart = dict()
@@ -771,7 +1029,88 @@ elif SS.active_tab == "🌿 About Us":
 
 elif SS.active_tab == "🔄 History":
     st.subheader("🔄 Your Past Orders")
-    if not SS.auth_verified:
+    if SS.admin_user:
+        f_opts = [
+            "My Admin Orders (" + SS.admin_user + ")",
+            "All Admins",
+            "Admin (MRM)",
+            "Admin (HNR)",
+            "Admin (SRS)",
+            "Admin (ABS)",
+            "Customer Orders",
+        ]
+        h_cols = list(st.columns(2))
+        hl = h_cols.pop(0)
+        hr = h_cols.pop(0)
+        sel_f = hl.selectbox("Filter Orders By", f_opts)
+        if hr.button("🔄 Sync All Orders from Google Sheet"):
+            cloud_all = load_all_orders_from_gsheet()
+            if cloud_all:
+                existing_ids = [x["order_id"] for x in SS.order_history]
+                for co in cloud_all:
+                    if co["order_id"] not in existing_ids:
+                        SS.order_history.append(co)
+                st.toast("Synced with Google Sheet!", icon="✅")
+
+        my_o = []
+        for o in SS.order_history:
+            p_by = str(o.get("placed_by", "Customer"))
+            if sel_f.startswith("My Admin"):
+                if SS.admin_user in p_by:
+                    my_o.append(o)
+            elif sel_f == "All Admins":
+                if "Admin" in p_by or p_by in ADMINS:
+                    my_o.append(o)
+            elif sel_f == "Customer Orders":
+                if p_by == "Customer":
+                    my_o.append(o)
+            else:
+                if sel_f in p_by:
+                    my_o.append(o)
+
+        if not my_o:
+            st.info("No matching orders found. Click 'Sync All Orders' above.")
+        else:
+            for past in reversed(my_o):
+                with st.container(border=True):
+                    oid = past["order_id"]
+                    pdt = past["date"]
+                    p_by = str(past.get("placed_by", "Customer"))
+                    cn_s = str(past.get("customer_name", ""))
+                    ph_s = str(past.get("phone", ""))
+                    hdr_s = "**Order #" + oid + "** • " + pdt + " • 🏷️ `" + p_by + "`"
+                    st.markdown(hdr_s)
+                    if cn_s or ph_s:
+                        st.caption("👤 Customer: " + cn_s + " (+" + ph_s + ")")
+                    for line in past["items_lines"]:
+                        st.write("• " + line)
+                    if past.get("address"):
+                        pin_s = str(past.get("pin_code", ""))
+                        st.caption("📍 " + past["address"] + " - PIN: " + pin_s)
+                    psv = str(round(past["product_subtotal"], 2))
+                    ssv = str(round(past["shipping_cost"], 2))
+                    tsv = str(round(past["grand_total"], 2))
+                    st.caption("Prod: Rs." + psv + " | Ship: Rs." + ssv)
+                    st.markdown("**Total: Rs." + tsv + "**")
+                    bk = "repeat_adm_" + oid
+                    if st.button("🔄 Load & Modify", key=bk):
+                        SS.cart = past["cart_snapshot"].copy()
+                        SS.last_confirmed_id = ""
+                        if past.get("customer_name"):
+                            SS.adm_cust_name = past["customer_name"]
+                        if past.get("phone"):
+                            SS.adm_cust_phone = past["phone"]
+                        if past.get("address"):
+                            SS.adm_cust_addr = past["address"]
+                        if past.get("pin_code"):
+                            SS.adm_cust_pin = str(past["pin_code"])
+                        for pid in SKU_MAP:
+                            qv = SS.cart.get(pid, 0)
+                            SS["qty_" + pid] = qv
+                        SS.active_tab = "🛍️ Products"
+                        st.rerun()
+
+    elif not SS.auth_verified:
         st.info("Verify phone in Orders tab to view history.")
     else:
         vp = SS.verified_phone
@@ -816,3 +1155,33 @@ elif SS.active_tab == "🔄 History":
                             SS["qty_" + pid] = qv
                         SS.active_tab = "🛍️ Products"
                         st.rerun()
+
+st.divider()
+f_cols = list(st.columns(2))
+f_left = f_cols.pop(0)
+f_right = f_cols.pop(0)
+with f_right:
+    if SS.admin_user:
+        with st.expander("🛡️ Admin: " + SS.admin_user + " (Active)"):
+            st.caption("Logged in as Admin " + SS.admin_user)
+            if st.button("🚪 Logout Admin"):
+                SS.admin_user = ""
+                SS.adm_step_confirmed = False
+                st.rerun()
+    else:
+        with st.expander("🔒 Admin Login"):
+            sel_adm = st.selectbox("Select Admin", ADMINS)
+            adm_pwd = st.text_input("Password", type="password")
+            if st.button("🔑 Login as Admin"):
+                if adm_pwd == ADMIN_PASS:
+                    SS.admin_user = sel_adm
+                    SS.adm_step_confirmed = False
+                    cloud_all = load_all_orders_from_gsheet()
+                    if cloud_all:
+                        existing_ids = [x["order_id"] for x in SS.order_history]
+                        for co in cloud_all:
+                            if co["order_id"] not in existing_ids:
+                                SS.order_history.append(co)
+                    st.rerun()
+                else:
+                    st.error("Invalid Admin Password.")
