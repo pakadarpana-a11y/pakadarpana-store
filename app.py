@@ -278,10 +278,10 @@ def dispatch_order(info):
     cust_msg = NL.join(cp)
 
     try:
-        dg = "918310598834@c.us"
+        dg = "918618628460@c.us"
         grp = st.secrets.get("OWNER_WHATSAPP_GROUP_ID", dg)
     except Exception:
-        grp = "918310598834@c.us"
+        grp = "918618628460@c.us"
 
     op = []
     op.append("🚨 *NEW ORDER — #" + str(oid) + "*")
@@ -586,7 +586,7 @@ elif SS.active_tab == "📦 Orders":
                         st.warning("⚠️ To save to Google Sheets, add `GSHEET_WEBHOOK_URL` in Streamlit Secrets.")
                     else:
                         st.warning("⚠️ Google Sheet sync status: " + str(sheet_log)[:120])
-                    wa_url = "https://wa.me/918310598834?text=" + quote(c_pr)
+                    wa_url = "https://wa.me/918618628460?text=" + quote(c_pr)
                     st.link_button("📲 Open Receipt in WhatsApp", wa_url)
                     with st.expander("📲 Sent WhatsApp Messages"):
                         st.markdown("**1️⃣ Sent to Customer:**")
