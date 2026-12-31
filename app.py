@@ -150,7 +150,7 @@ def get_catalog():
     meta_list.append(m2)
 
     m3 = dict(key="cardamom", id="CARDAMOM", name="Cardamom")
-    m3["badge"] = "🏆 8mm+ Bold Export Grade"
+    m3["badge"] = "🏆 Carefully dried to retain 8% to 12% moisture for rich aroma"
     m3["tag"] = "Western Ghats Green Pods"
     m3["desc"] = "Bold green pods bursting with sweet oils."
     m3["img"] = I_CARD
