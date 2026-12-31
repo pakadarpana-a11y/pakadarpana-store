@@ -1,6 +1,7 @@
 import streamlit as st
 import requests
 import random
+import json
 from urllib.parse import quote
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -131,6 +132,71 @@ def build_sku_map(catalog):
             sku_map[p["id"]] = s
     return sku_map
 
+def save_order_to_gsheet(orec):
+    try:
+        w_url = st.secrets.get("GSHEET_WEBHOOK_URL", "")
+    except Exception:
+        w_url = ""
+    if not w_url:
+        return False
+    pld = dict()
+    pld["order_id"] = orec["order_id"]
+    pld["date"] = orec["date"]
+    pld["phone"] = orec["phone"]
+    pld["customer_name"] = orec.get("customer_name", "")
+    pld["address"] = orec.get("address", "")
+    pld["pin_code"] = orec.get("pin_code", "")
+    pld["items_summary"] = " | ".join(orec["items_lines"])
+    pld["product_subtotal"] = orec["product_subtotal"]
+    pld["shipping_cost"] = orec["shipping_cost"]
+    pld["grand_total"] = orec["grand_total"]
+    pld["cart_json"] = json.dumps(orec["cart_snapshot"])
+    try:
+        r = requests.post(w_url, json=pld, timeout=10)
+        return r.status_code == 200
+    except Exception:
+        return False
+
+def load_orders_from_gsheet(phone_str):
+    try:
+        w_url = st.secrets.get("GSHEET_WEBHOOK_URL", "")
+    except Exception:
+        w_url = ""
+    if not w_url:
+        return []
+    try:
+        r = requests.get(w_url, timeout=10)
+        if r.status_code != 200:
+            return []
+        rows = r.json()
+        out = []
+        for row in rows:
+            r_ph = str(row.get("phone", "")).strip()
+            if r_ph == str(phone_str).strip():
+                rec = dict()
+                rec["order_id"] = str(row.get("order_id", ""))
+                rec["date"] = str(row.get("date", ""))
+                rec["phone"] = r_ph
+                rec["address"] = str(row.get("address", ""))
+                rec["pin_code"] = str(row.get("pin_code", ""))
+                isum = str(row.get("items_summary", ""))
+                rec["items_lines"] = isum.split(" | ") if isum else []
+                psub = row.get("product_subtotal", 0.0)
+                rec["product_subtotal"] = float(psub)
+                sh_c = row.get("shipping_cost", 0.0)
+                rec["shipping_cost"] = float(sh_c)
+                gtot = row.get("grand_total", 0.0)
+                rec["grand_total"] = float(gtot)
+                c_js = str(row.get("cart_json", ""))
+                try:
+                    rec["cart_snapshot"] = json.loads(c_js)
+                except Exception:
+                    rec["cart_snapshot"] = dict()
+                out.append(rec)
+        return out
+    except Exception:
+        return []
+
 def send_whatsapp_text(recipient, text_body):
     try:
         g_id = st.secrets.get("GREEN_ID_INSTANCE", "710722871626")
@@ -185,6 +251,7 @@ def dispatch_order(info):
     cn = info["cname"]
     cp_num = info["cphone"]
     ca = info["caddr"]
+    cpin = info["cpin"]
     lines = info["lines"]
     sub = info["sub"]
     ship = info["ship"]
@@ -193,6 +260,7 @@ def dispatch_order(info):
     NL = chr(10)
     bullets = NL.join(["  - " + l for l in lines])
     ts = datetime.now().strftime("%d-%b-%Y %I:%M %p")
+    full_addr = str(ca) + " - PIN: " + str(cpin)
 
     cp = []
     cp.append("🌿 *Thank You from Pakadarpana!*")
@@ -204,7 +272,7 @@ def dispatch_order(info):
     cp.append("💵 *Product Cost:* Rs." + str(round(sub, 2)))
     cp.append("🚚 *Shipment Cost:* Rs." + str(round(ship, 2)))
     cp.append("💰 *Grand Total:* Rs." + str(round(tot, 2)))
-    cp.append("📍 *Address:* " + str(ca))
+    cp.append("📍 *Address:* " + full_addr)
     cust_msg = NL.join(cp)
 
     try:
@@ -217,7 +285,7 @@ def dispatch_order(info):
     op.append("🚨 *NEW ORDER — #" + str(oid) + "*")
     op.append("👤 *Customer:* " + str(cn))
     op.append("📱 *WhatsApp:* +" + str(cp_num))
-    op.append("📍 *Address:* " + str(ca))
+    op.append("📍 *Address:* " + full_addr)
     op.append("📦 *Order Breakdown:*")
     op.append(bullets)
     op.append("💵 *Product Total:* Rs." + str(round(sub, 2)))
@@ -248,6 +316,10 @@ if "pending_phone" not in SS:
     SS.pending_phone = ""
 if "order_history" not in SS:
     SS.order_history = []
+if "saved_addr" not in SS:
+    SS.saved_addr = ""
+if "saved_pin" not in SS:
+    SS.saved_pin = ""
 
 PRODUCTS = get_catalog()
 SKU_MAP = build_sku_map(PRODUCTS)
@@ -275,7 +347,7 @@ if SS.active_tab == "🛍️ Products":
             cols_p = st.columns(2)
             with cols_p[0]:
                 st.image(prod["img"], use_container_width=True)
-            with cols_p[1]:
+            with cols_p:
                 st.markdown("#### " + prod["name"])
                 st.caption(prod["tag"])
                 st.write(prod["desc"])
@@ -363,6 +435,12 @@ elif SS.active_tab == "📦 Orders":
                     if ep.strip() == SS.generated_pin:
                         SS.auth_verified = True
                         SS.verified_phone = SS.pending_phone
+                        cloud_o = load_orders_from_gsheet(SS.verified_phone)
+                        if cloud_o:
+                            existing_ids = [x["order_id"] for x in SS.order_history]
+                            for co in cloud_o:
+                                if co["order_id"] not in existing_ids:
+                                    SS.order_history.append(co)
                         st.rerun()
                     else:
                         st.error("❌ Incorrect 4-digit PIN.")
@@ -371,7 +449,7 @@ elif SS.active_tab == "📦 Orders":
         v_p = SS.verified_phone
         t_c = st.columns(2)
         t_c[0].markdown("✅ **Verified:** " + v_n)
-        if t_c[1].button("Change Phone"):
+        if t_c.button("Change Phone"):
             SS.auth_verified = False
             SS.generated_pin = None
             st.rerun()
@@ -400,7 +478,7 @@ elif SS.active_tab == "📦 Orders":
                         up = str(int(pr["price"]))
                         cap_s = "Qty: " + str(qty) + " x Rs." + up
                         rc[0].caption(cap_s)
-                        rc[1].markdown("**Rs." + lcs + "**")
+                        rc.markdown("**Rs." + lcs + "**")
                         st.divider()
 
                 F_SHIP = 60.0
@@ -411,15 +489,15 @@ elif SS.active_tab == "📦 Orders":
                 subs = str(round(p_sub, 2))
                 sc = st.columns(2)
                 sc[0].write("💵 **Product Cost:**")
-                sc[1].markdown("**Rs." + subs + "**")
+                sc.markdown("**Rs." + subs + "**")
 
                 shps = str(round(sh_c, 2))
                 shc = st.columns(2)
                 shc[0].write("🚚 **Shipment Cost:**")
                 if sh_c == 0:
-                    shc[1].markdown("**FREE (Rs.0.00)**")
+                    shc.markdown("**FREE (Rs.0.00)**")
                 else:
-                    shc[1].markdown("**Rs." + shps + "**")
+                    shc.markdown("**Rs." + shps + "**")
                     rem = int(F_TH - p_sub)
                     rem_m = "💡 Add Rs." + str(rem) + " for FREE Ship!"
                     st.caption(rem_m)
@@ -428,42 +506,66 @@ elif SS.active_tab == "📦 Orders":
                 gts = str(round(g_tot, 2))
                 gc = st.columns(2)
                 gc[0].markdown("### **Grand Total:**")
-                gc[1].markdown("### **Rs." + gts + "**")
+                gc.markdown("### **Rs." + gts + "**")
 
-            d_addr = st.text_area("📍 Delivery Address (with PIN)")
+            st.markdown("#### 📍 Delivery Details")
+            d_addr = st.text_area(
+                "Street Address (House No., Building, Street, City)",
+                value=SS.saved_addr,
+            )
+            d_pin = st.text_input(
+                "PIN Code (6-Digit Numerical)",
+                value=SS.saved_pin,
+                max_chars=6,
+                placeholder="e.g., 560001",
+            )
+
             ac = st.columns(2)
             if ac[0].button("⬅️ Edit Items"):
                 SS.active_tab = "🛍️ Products"
                 st.rerun()
 
-            if ac[1].button("✅ Place Order", type="primary"):
-                if len(d_addr.strip()) < 8:
-                    st.error("Please enter complete delivery address.")
+            if ac.button("✅ Place Order", type="primary"):
+                clean_addr = d_addr.strip()
+                clean_pin = d_pin.strip()
+                if len(clean_addr) < 5:
+                    st.error("Please enter your street delivery address.")
+                elif not clean_pin.isdigit() or len(clean_pin) != 6:
+                    st.error("Please enter a valid 6-digit numerical PIN Code.")
                 else:
+                    SS.saved_addr = clean_addr
+                    SS.saved_pin = clean_pin
                     oid = datetime.now().strftime("PKD%m%d%H%M%S")
                     inf = dict(oid=oid, cname=v_n, cphone=v_p)
-                    inf["caddr"] = d_addr.strip()
+                    inf["caddr"] = clean_addr
+                    inf["cpin"] = clean_pin
                     inf["lines"] = i_lines
                     inf["sub"] = p_sub
                     inf["ship"] = sh_c
                     inf["tot"] = g_tot
-                    with st.spinner("Sending WhatsApp..."):
+                    with st.spinner("Processing Order & Sending WhatsApp..."):
                         res = dispatch_order(inf)
                         ok_c, ok_o, c_pr, o_pr = res
-                    rdt = datetime.now().strftime("%d-%b-%Y %I:%M %p")
-                    snp = SS.cart.copy()
-                    orec = dict(order_id=oid, date=rdt, phone=v_p)
-                    orec["cart_snapshot"] = snp
-                    orec["items_lines"] = i_lines
-                    orec["product_subtotal"] = p_sub
-                    orec["shipping_cost"] = sh_c
-                    orec["grand_total"] = g_tot
-                    SS.order_history.append(orec)
+                        rdt = datetime.now().strftime("%d-%b-%Y %I:%M %p")
+                        snp = SS.cart.copy()
+                        orec = dict(order_id=oid, date=rdt, phone=v_p)
+                        orec["customer_name"] = v_n
+                        orec["address"] = clean_addr
+                        orec["pin_code"] = clean_pin
+                        orec["cart_snapshot"] = snp
+                        orec["items_lines"] = i_lines
+                        orec["product_subtotal"] = p_sub
+                        orec["shipping_cost"] = sh_c
+                        orec["grand_total"] = g_tot
+                        SS.order_history.append(orec)
+                        sheet_ok = save_order_to_gsheet(orec)
                     SS.cart = dict()
                     for pid in SKU_MAP:
                         SS["qty_" + pid] = 0
                     st.balloons()
                     st.success("🎉 Order #" + oid + " Confirmed!")
+                    if sheet_ok:
+                        st.caption("✅ Order permanently saved to Google Sheet DB.")
                     wa_url = "https://wa.me/918310598834?text=" + quote(c_pr)
                     st.link_button("📲 Open Receipt in WhatsApp", wa_url)
                     with st.expander("📲 Sent WhatsApp Messages"):
@@ -481,10 +583,18 @@ elif SS.active_tab == "🔄 History":
         st.info("Verify phone in Orders tab to view history.")
     else:
         vp = SS.verified_phone
+        if st.button("🔄 Sync History from Google Sheet"):
+            cloud_o = load_orders_from_gsheet(vp)
+            if cloud_o:
+                existing_ids = [x["order_id"] for x in SS.order_history]
+                for co in cloud_o:
+                    if co["order_id"] not in existing_ids:
+                        SS.order_history.append(co)
+                st.toast("Synced with Google Sheet!", icon="✅")
         ah = SS.order_history
         my_o = [o for o in ah if o["phone"] == vp]
         if not my_o:
-            st.info("No past orders found for this session.")
+            st.info("No past orders found for this phone number.")
         else:
             for past in reversed(my_o):
                 with st.container(border=True):
@@ -493,6 +603,9 @@ elif SS.active_tab == "🔄 History":
                     st.markdown("**Order #" + oid + "** • " + pdt)
                     for line in past["items_lines"]:
                         st.write("• " + line)
+                    if past.get("address"):
+                        pin_s = str(past.get("pin_code", ""))
+                        st.caption("📍 " + past["address"] + " - PIN: " + pin_s)
                     psv = str(round(past["product_subtotal"], 2))
                     ssv = str(round(past["shipping_cost"], 2))
                     tsv = str(round(past["grand_total"], 2))
@@ -501,6 +614,10 @@ elif SS.active_tab == "🔄 History":
                     bk = "repeat_" + oid
                     if st.button("🔄 Load & Modify", key=bk):
                         SS.cart = past["cart_snapshot"].copy()
+                        if past.get("address"):
+                            SS.saved_addr = past["address"]
+                        if past.get("pin_code"):
+                            SS.saved_pin = str(past["pin_code"])
                         for pid in SKU_MAP:
                             qv = SS.cart.get(pid, 0)
                             SS["qty_" + pid] = qv
