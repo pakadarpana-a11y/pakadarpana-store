@@ -138,8 +138,9 @@ def save_order_to_gsheet(orec):
     except Exception:
         w_url = ""
     if not w_url:
-        return False
+        return (False, "NO_URL_IN_SECRETS")
     pld = dict()
+    pld["action"] = "save"
     pld["order_id"] = orec["order_id"]
     pld["date"] = orec["date"]
     pld["phone"] = orec["phone"]
@@ -152,10 +153,11 @@ def save_order_to_gsheet(orec):
     pld["grand_total"] = orec["grand_total"]
     pld["cart_json"] = json.dumps(orec["cart_snapshot"])
     try:
-        r = requests.post(w_url, json=pld, timeout=10)
-        return r.status_code == 200
-    except Exception:
-        return False
+        r = requests.get(w_url, params=pld, timeout=15)
+        ok = r.status_code == 200 and "SAVED_OK" in r.text
+        return (ok, r.text)
+    except Exception as e:
+        return (False, str(e))
 
 def load_orders_from_gsheet(phone_str):
     try:
@@ -165,7 +167,7 @@ def load_orders_from_gsheet(phone_str):
     if not w_url:
         return []
     try:
-        r = requests.get(w_url, timeout=10)
+        r = requests.get(w_url, timeout=15)
         if r.status_code != 200:
             return []
         rows = r.json()
@@ -572,14 +574,18 @@ elif SS.active_tab == "📦 Orders":
                         orec["shipping_cost"] = sh_c
                         orec["grand_total"] = g_tot
                         SS.order_history.append(orec)
-                        sheet_ok = save_order_to_gsheet(orec)
+                        sheet_ok, sheet_log = save_order_to_gsheet(orec)
                     SS.cart = dict()
                     for pid in SKU_MAP:
                         SS["qty_" + pid] = 0
                     st.balloons()
                     st.success("🎉 Order #" + oid + " Confirmed!")
                     if sheet_ok:
-                        st.caption("✅ Order permanently saved to Google Sheet DB.")
+                        st.success("✅ Order permanently saved to Google Sheet (`Orders` tab)!")
+                    elif sheet_log == "NO_URL_IN_SECRETS":
+                        st.warning("⚠️ To save to Google Sheets, add `GSHEET_WEBHOOK_URL` in Streamlit Secrets.")
+                    else:
+                        st.warning("⚠️ Google Sheet sync status: " + str(sheet_log)[:120])
                     wa_url = "https://wa.me/918310598834?text=" + quote(c_pr)
                     st.link_button("📲 Open Receipt in WhatsApp", wa_url)
                     with st.expander("📲 Sent WhatsApp Messages"):
