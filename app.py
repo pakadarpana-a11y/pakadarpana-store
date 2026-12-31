@@ -16,82 +16,6 @@ IST = timezone(timedelta(hours=5, minutes=30))
 def now_ist():
     return datetime.now(IST)
 
-def render_coffee_pour_animation():
-    svg_parts = [
-        "<div style='text-align:center;padding:12px;background:#fdf8f2;",
-        "border:1px solid #e6d5c3;border-radius:12px;margin:8px 0;'>",
-        "<svg width='240' height='210' viewBox='0 0 240 210' ",
-        "xmlns='http://www.w3.org/2000/svg'>",
-        "<defs>",
-        "<linearGradient id='brass' x1='0%' y1='0%' x2='100%' y2='0%'>",
-        "<stop offset='0%' stop-color='#d4af37'/>",
-        "<stop offset='50%' stop-color='#fff3b0'/>",
-        "<stop offset='100%' stop-color='#aa7c11'/>",
-        "</linearGradient>",
-        "<linearGradient id=' roast' x1='0%' y1='0%' x2='100%' y2='0%'>",
-        "<stop offset='0%' stop-color='#3b1e08'/>",
-        "<stop offset='50%' stop-color='#6f3e18'/>",
-        "<stop offset='100%' stop-color='#2a1405'/>",
-        "</linearGradient>",
-        "</defs>",
-        "<g>",
-        "<animateTransform attributeName='transform' type='rotate' ",
-        "values='-18 105 42; -32 105 42; -18 105 42' ",
-        "dur='3.2s' repeatCount='indefinite'/>",
-        "<ellipse cx='85' cy='38' rx='42' ry='10' fill='url(#brass)' ",
-        "stroke='#8a620a' stroke-width='1.5'/>",
-        "<path d='M52 38 Q85 56 118 38' fill='url(#brass)'/>",
-        "<ellipse cx='88' cy='37' rx='32' ry='6' fill='#4b2509'/>",
-        "</g>",
-        "<path d='M116 48 Q122 105 120 158' stroke='#4b2509' ",
-        "stroke-width='7' stroke-linecap='round' fill='none'>",
-        "<animate attributeName='stroke-width' values='6;9;6' ",
-        "dur='0.7s' repeatCount='indefinite'/>",
-        "</path>",
-        "<path d='M117 50 Q121 105 120 158' stroke='#c88a4b' ",
-        "stroke-width='2.5' stroke-dasharray='8 6' fill='none'>",
-        "<animate attributeName='stroke-dashoffset' values='28;0' ",
-        "dur='0.45s' repeatCount='indefinite'/>",
-        "</path>",
-        "<ellipse cx='120' cy='188' rx='54' ry='11' fill='url(#brass)' ",
-        "stroke='#8a620a' stroke-width='1.5'/>",
-        "<path d='M88 134 L95 184 Q120 192 145 184 L152 134 Z' ",
-        "fill='url(#brass)' stroke='#8a620a' stroke-width='1.5'/>",
-        "<ellipse cx='120' cy='134' rx='32' ry='7' fill='#3b1e08' ",
-        "stroke='#8a620a' stroke-width='1.2'/>",
-        "<ellipse cx='120' cy='133' rx='29' ry='5.5' fill='#f5ebe1'>",
-        "<animate attributeName='ry' values='3.5;6.5;4.5' ",
-        "dur='1.6s' repeatCount='indefinite'/>",
-        "</ellipse>",
-        "<circle cx='112' cy='132' r='2.5' fill='#fffaf5' opacity='0.85'>",
-        "<animate attributeName='r' values='1.5;3.2;1.5' ",
-        "dur='1.1s' repeatCount='indefinite'/>",
-        "</circle>",
-        "<circle cx='127' cy='134' r='2' fill='#fffaf5' opacity='0.85'>",
-        "<animate attributeName='r' values='2.8;1.2;2.8' ",
-        "dur='1.3s' repeatCount='indefinite'/>",
-        "</circle>",
-        "<path d='M106 122 Q100 104 108 88' stroke='#b89f8a' ",
-        "stroke-width='2' fill='none' opacity='0.65'>",
-        "<animate attributeName='d' ",
-        "values='M106 122 Q100 104 108 88;M106 122 Q112 104 104 84;",
-        "M106 122 Q100 104 108 88' dur='2.2s' repeatCount='indefinite'/>",
-        "</path>",
-        "<path d='M134 120 Q140 102 132 86' stroke='#b89f8a' ",
-        "stroke-width='2' fill='none' opacity='0.65'>",
-        "<animate attributeName='d' ",
-        "values='M134 120 Q140 102 132 86;M134 120 Q128 102 136 82;",
-        "M134 120 Q140 102 132 86' dur='2.5s' repeatCount='indefinite'/>",
-        "</path>",
-        "</svg>",
-        "<div style='color:#4b2509;font-weight:700;font-size:15px;",
-        "margin-top:4px;'>☕ Fresh Chikmagalur Filter Coffee Brewing...</div>",
-        "<div style='color:#7c5e44;font-size:12px;'>",
-        "Authentic Davara-Tumbler Pour • Order Confirmed!</div>",
-        "</div>",
-    ]
-    st.markdown("".join(svg_parts), unsafe_allow_html=True)
-
 SHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
 FARM_FOLDER_ID = "1N10NLwa0ho2EIGjCOq8MmBn-YN-vLpXZ"
 PROD_FOLDER_ID = "15_x7mZ0UMVny0TDjivHSLUajeiZ4w-_a"
@@ -253,11 +177,15 @@ def to_num(val_str, default_val):
     except Exception:
         return float(default_val)
 
-@st.cache_data(ttl=120)
 def fetch_sheet_grid():
+    ts_bust = now_ist().strftime("%Y%m%d%H%M%S")
     u_base = "https://docs.google.com/spreadsheets/d/" + SHEET_ID
-    u1 = u_base + "/gviz/tq?tqx=out:csv&sheet=Product%20Catalog"
-    u2 = u_base + "/gviz/tq?tqx=out:csv"
+    u1 = (
+        u_base
+        + "/gviz/tq?tqx=out:csv&sheet=Product%20Catalog&cb="
+        + ts_bust
+    )
+    u2 = u_base + "/gviz/tq?tqx=out:csv&cb=" + ts_bust
     for url in [u1, u2]:
         try:
             r = requests.get(url, timeout=8)
@@ -269,7 +197,7 @@ def fetch_sheet_grid():
     try:
         w_url = st.secrets.get("GSHEET_WEBHOOK_URL", "")
         if w_url:
-            pr = dict(action="catalog")
+            pr = dict(action="catalog", cb=ts_bust)
             r = requests.get(w_url, params=pr, timeout=8)
             if r.status_code == 200:
                 data = r.json()
@@ -289,37 +217,51 @@ def get_catalog():
     if grid:
         mode = 0
         for row in grid:
-            r_pad = [str(c).strip() for c in row]
-            while len(r_pad) < 7:
-                r_pad.append("")
-            r_pad.pop(0)
-            col_b = r_pad.pop(0)
-            col_c = r_pad.pop(0)
-            col_d = r_pad.pop(0)
-            col_e = r_pad.pop(0)
-            col_f = r_pad.pop(0)
-
-            if "Table 1" in col_c or "Table 1" in col_b:
+            cells = [str(c).strip() for c in row]
+            joined = " ".join(cells)
+            if not joined.strip():
+                continue
+            if "Table 1" in joined:
                 mode = 1
                 continue
-            if "Table 2" in col_c or "Table 2" in col_b:
+            if "Table 2" in joined:
                 mode = 2
                 continue
-            if col_c in ["Products", "Product", ""]:
+
+            non_empty = [c for c in cells if c != ""]
+            if not non_empty:
+                continue
+            first_c = non_empty.pop(0)
+            if first_c.lower() in ["sl", "products", "product"]:
+                continue
+            if not non_empty:
+                continue
+
+            if first_c.isdigit():
+                prod_c = non_empty.pop(0) if non_empty else ""
+            else:
+                prod_c = first_c
+
+            if prod_c.lower() in ["products", "product", ""]:
                 continue
 
             if mode == 1:
-                k = col_c.lower()
-                d_low = col_d.lower()
+                avail_c = non_empty.pop(0) if non_empty else ""
+                pkg_c = non_empty.pop(0) if non_empty else "250g"
+                k = prod_c.lower()
+                d_low = avail_c.lower()
                 is_in = ("in stock" in d_low) and ("not" not in d_low)
                 t1_stock[k] = is_in
-                t1_pkg[k] = col_e
+                t1_pkg[k] = pkg_c
             elif mode == 2:
+                wt_c = non_empty.pop(0) if non_empty else "250"
+                pr_c = non_empty.pop(0) if non_empty else "200"
+                sh_c = non_empty.pop(0) if non_empty else "40"
                 rec = dict()
-                rec["name"] = col_c
-                rec["wt"] = int(to_num(col_d, 250))
-                rec["price"] = to_num(col_e, 200)
-                rec["ship"] = to_num(col_f, 40)
+                rec["name"] = prod_c
+                rec["wt"] = int(to_num(wt_c, 250))
+                rec["price"] = to_num(pr_c, 200)
+                rec["ship"] = to_num(sh_c, 40)
                 t2_rows.append(rec)
 
     if not t1_stock:
@@ -337,16 +279,16 @@ def get_catalog():
             dict(name="Coffee 90% 10% Blend", wt=250, price=200.0, ship=40.0)
         )
         t2_rows.append(
-            dict(name="Coffee 80% 10% Blend", wt=250, price=200.0, ship=40.0)
+            dict(name="Coffee 80% 20% Blend", wt=250, price=200.0, ship=40.0)
         )
         t2_rows.append(
             dict(name="Black Pepper", wt=250, price=300.0, ship=40.0)
         )
         t2_rows.append(
-            dict(name="Cardamom", wt=100, price=500.0, ship=15.0)
+            dict(name="Cardamom", wt=100, price=500.0, ship=40.0)
         )
         t2_rows.append(
-            dict(name="Cardamom", wt=50, price=250.0, ship=10.0)
+            dict(name="Cardamom", wt=50, price=250.0, ship=40.0)
         )
 
     meta_list = []
@@ -408,7 +350,7 @@ def get_catalog():
         for r2 in matched_t2:
             oid = m["id"] + "_" + str(idx_o)
             idx_o = idx_o + 1
-            raw_nm = r2["name"].strip()
+            raw_nm = " ".join(r2["name"].split())
             wt_i = r2["wt"]
             pr_f = r2["price"]
             sh_f = r2["ship"]
@@ -773,7 +715,6 @@ if SS.active_tab == "🛍️ Products":
     hc_right = hdr_cols.pop(0)
     hc_left.subheader("✨ Select Your Fresh Harvest")
     if hc_right.button("🔄 Refresh Catalog & Images"):
-        fetch_sheet_grid.clear()
         fetch_prod_images.clear()
         fetch_farm_gallery.clear()
         SS.img_ver = now_ist().strftime("%H%M%S")
@@ -878,7 +819,8 @@ elif SS.active_tab == "📦 Orders":
         if not SS.cart:
             if SS.last_confirmed_id:
                 if SS.show_balloons:
-                    render_coffee_pour_animation()
+                    st.balloons()
+                    SS.show_balloons = False
                 oid = SS.last_confirmed_id
                 st.button("✅ Order Placed", disabled=True)
                 msg_ok = "🎉 Admin Order #" + oid + " Confirmed! Sent to Admin WhatsApp Group."
@@ -1061,6 +1003,10 @@ elif SS.active_tab == "📦 Orders":
                         SS.order_history.append(orec)
                         save_order_to_gsheet(orec)
                     SS.cart = dict()
+                    SS.adm_cust_name = ""
+                    SS.adm_cust_phone = ""
+                    SS.adm_cust_addr = ""
+                    SS.adm_cust_pin = ""
                     for pid in SKU_MAP:
                         SS["qty_" + pid] = 0
                     SS.last_confirmed_id = oid
@@ -1127,7 +1073,8 @@ elif SS.active_tab == "📦 Orders":
         if not SS.cart:
             if SS.last_confirmed_id:
                 if SS.show_balloons:
-                    render_coffee_pour_animation()
+                    st.balloons()
+                    SS.show_balloons = False
                 oid = SS.last_confirmed_id
                 st.button("✅ Order Placed", disabled=True)
                 st.success("🎉 Order #" + oid + " Confirmed! Invoice sent to WhatsApp.")
@@ -1196,14 +1143,12 @@ elif SS.active_tab == "📦 Orders":
                     d_addr = st.text_input(
                         "Street Address (House, Street, Area, City) *",
                         value=SS.saved_addr,
-                        placeholder="e.g., 1012 Gokhale Rd, RR Nagar, Blr",
                     )
                 with ad_right:
                     d_pin = st.text_input(
                         "PIN Code (6-Digit) *",
                         value=SS.saved_pin,
                         max_chars=6,
-                        placeholder="e.g., 560098",
                     )
 
                 a_c = list(st.columns(2))
@@ -1252,6 +1197,8 @@ elif SS.active_tab == "📦 Orders":
                             SS.order_history.append(orec)
                             save_order_to_gsheet(orec)
                         SS.cart = dict()
+                        SS.saved_addr = ""
+                        SS.saved_pin = ""
                         for pid in SKU_MAP:
                             SS["qty_" + pid] = 0
                         SS.last_confirmed_id = oid
