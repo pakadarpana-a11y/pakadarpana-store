@@ -94,4 +94,56 @@ def get_catalog():
     c4["price"] = p_cin
     c4["badge"] = "🌿 Pure Aromatic Bark"
     c4["tag"] = "Sweet & Fragrant Quills"
-    c4["desc"] = "Hand-rolled qu
+    c4["desc"] = "Hand-rolled quills with sweet-spicy aroma."
+    c4["img"] = I_CINN
+    items.append(c4)
+
+    c5 = dict()
+    c5["id"] = "CLOVE"
+    c5["is_coffee"] = False
+    c5["name"] = "Hand-Picked Whole Cloves"
+    c5["weight"] = "50g"
+    c5["price"] = p_clv
+    c5["badge"] = "✨ Oil-Rich Whole Buds"
+    c5["tag"] = "Hand-Sorted Whole Laung"
+    c5["desc"] = "Plump whole clove buds rich in natural oil."
+    c5["img"] = I_CLOV
+    items.append(c5)
+
+    return items
+
+def build_sku_map(catalog):
+    sku_map = dict()
+    for p in catalog:
+        if p["is_coffee"]:
+            for b in p["blends"]:
+                s = dict()
+                s["id"] = b["id"]
+                s["name"] = p["name"] + " - " + b["label"]
+                s["weight"] = b["weight"]
+                s["price"] = b["price"]
+                sku_map[b["id"]] = s
+        else:
+            s = dict()
+            s["id"] = p["id"]
+            s["name"] = p["name"]
+            s["weight"] = p["weight"]
+            s["price"] = p["price"]
+            sku_map[p["id"]] = s
+    return sku_map
+
+def save_order_to_gsheet(orec):
+    try:
+        w_url = st.secrets.get("GSHEET_WEBHOOK_URL", "")
+    except Exception:
+        w_url = ""
+    if not w_url:
+        return False
+    pld = dict()
+    pld["order_id"] = orec["order_id"]
+    pld["date"] = orec["date"]
+    pld["phone"] = orec["phone"]
+    pld["customer_name"] = orec.get("customer_name", "")
+    pld["address"] = orec.get("address", "")
+    pld["pin_code"] = orec.get("pin_code", "")
+    pld["
