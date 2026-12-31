@@ -2,12 +2,15 @@ import streamlit as st
 import requests
 import random
 import json
+import csv
+import io
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 st.set_page_config(page_title="Pakadarpana")
 SS = st.session_state
 
+SHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
 CDN = "https://lh3.googleusercontent.com/d/"
 I_HERO = CDN + "19CBz2Na-n1yzq5SR3iKS9G6cOJiBijZo=w1200"
 I_CARD = CDN + "18h2H1qnAQXTYu6ARMzH4HI0J1L2XFqAi=w800"
@@ -16,119 +19,230 @@ I_CINN = CDN + "1vw3mJhK5JhJFkGBnABCA1RyZ-yd9FbDo=w800"
 I_CLOV = CDN + "1KW8s_0GVe2ARpLQJYWGvL8nLkyLbhNrd=w800"
 I_COFF = CDN + "13MRt6n4w5vfF2H9PDTcYQu3ZPdsInl53=w800"
 
-def mk_blend(bid, label, price, weight):
-    b = dict()
-    b["id"] = bid
-    b["label"] = label
-    b["price"] = price
-    b["weight"] = weight
-    return b
+def mk_opt(oid, label, weight_g, price, ship):
+    o = dict()
+    o["id"] = oid
+    o["label"] = label
+    o["weight"] = str(weight_g) + "g"
+    o["price"] = float(price)
+    o["ship"] = float(ship)
+    return o
+
+def to_num(val_str, default_val):
+    try:
+        clean_s = "".join(
+            ch for ch in str(val_str) if ch.isdigit() or ch == "."
+        )
+        return float(clean_s) if clean_s else float(default_val)
+    except Exception:
+        return float(default_val)
+
+@st.cache_data(ttl=120)
+def fetch_sheet_grid():
+    u_base = "https://docs.google.com/spreadsheets/d/" + SHEET_ID
+    u1 = u_base + "/gviz/tq?tqx=out:csv&sheet=Product%20Catalog"
+    u2 = u_base + "/gviz/tq?tqx=out:csv"
+    for url in [u1, u2]:
+        try:
+            r = requests.get(url, timeout=8)
+            if r.status_code == 200 and "Table 1" in r.text:
+                f = io.StringIO(r.text)
+                return list(csv.reader(f))
+        except Exception:
+            pass
+    try:
+        w_url = st.secrets.get("GSHEET_WEBHOOK_URL", "")
+        if w_url:
+            pr = dict(action="catalog")
+            r = requests.get(w_url, params=pr, timeout=8)
+            if r.status_code == 200:
+                data = r.json()
+                if isinstance(data, list) and len(data) > 5:
+                    return data
+    except Exception:
+        pass
+    return []
 
 def get_catalog():
-    p_p = 250.0
-    w_p = "250g"
-    p_9 = 200.0
-    w_9 = "250g"
-    p_8 = 200.0
-    w_8 = "250g"
+    grid = fetch_sheet_grid()
 
-    p_pep = 300.0
-    w_pep = "200g"
-    p_crd = 500.0
-    p_cin = 200.0
-    p_clv = 200.0
+    t1_stock = dict()
+    t1_pkg = dict()
+    t2_rows = []
 
-    blends = []
-    l1 = "Pure Coffee"
-    l2 = "90% Coffee 10% Chicory"
-    l3 = "80% Coffee 20% Chicory"
-    blends.append(mk_blend("C_PURE", l1, p_p, w_p))
-    blends.append(mk_blend("C_90_10", l2, p_9, w_9))
-    blends.append(mk_blend("C_80_20", l3, p_8, w_8))
+    if grid:
+        mode = 0
+        for row in grid:
+            r_pad = [str(c).strip() for c in row]
+            while len(r_pad) < 7:
+                r_pad.append("")
+            r_pad.pop(0)
+            col_b = r_pad.pop(0)
+            col_c = r_pad.pop(0)
+            col_d = r_pad.pop(0)
+            col_e = r_pad.pop(0)
+            col_f = r_pad.pop(0)
+
+            if "Table 1" in col_c or "Table 1" in col_b:
+                mode = 1
+                continue
+            if "Table 2" in col_c or "Table 2" in col_b:
+                mode = 2
+                continue
+            if col_c in ["Products", "Product", ""]:
+                continue
+
+            if mode == 1:
+                k = col_c.lower()
+                d_low = col_d.lower()
+                is_in = ("in stock" in d_low) and ("not" not in d_low)
+                t1_stock[k] = is_in
+                t1_pkg[k] = col_e
+            elif mode == 2:
+                rec = dict()
+                rec["name"] = col_c
+                rec["wt"] = int(to_num(col_d, 250))
+                rec["price"] = to_num(col_e, 200)
+                rec["ship"] = to_num(col_f, 40)
+                t2_rows.append(rec)
+
+    if not t1_stock:
+        t1_stock["coffee"] = True
+        t1_stock["black pepper"] = True
+        t1_stock["cardamom"] = True
+        t1_stock["cinnamon"] = False
+        t1_stock["clove"] = False
+
+    if not t2_rows:
+        t2_rows.append(
+            dict(name="Coffee 100% Pure", wt=250, price=250.0, ship=40.0)
+        )
+        t2_rows.append(
+            dict(name="Coffee 90% 10% Blend", wt=250, price=200.0, ship=40.0)
+        )
+        t2_rows.append(
+            dict(name="Coffee 80% 10% Blend", wt=250, price=200.0, ship=40.0)
+        )
+        t2_rows.append(
+            dict(name="Black Pepper", wt=250, price=300.0, ship=40.0)
+        )
+        t2_rows.append(
+            dict(name="Cardamom", wt=100, price=500.0, ship=15.0)
+        )
+        t2_rows.append(
+            dict(name="Cardamom", wt=50, price=250.0, ship=10.0)
+        )
+
+    meta_list = []
+
+    m1 = dict(key="coffee", id="COFFEE", name="Chikmagalur Filter Coffee")
+    m1["badge"] = "☕ Shade-Grown Estate Roast"
+    m1["tag"] = "South Indian Artisanal Blend"
+    m1["desc"] = "Slow-roasted highland beans for rich aroma."
+    m1["img"] = I_COFF
+    meta_list.append(m1)
+
+    m2 = dict(key="black pepper", id="PEPPER", name="Black Pepper")
+    m2["badge"] = "🔥 High-Piperine Harvest"
+    m2["tag"] = "Sun-Dried Estate Black Gold"
+    m2["desc"] = "Vine-ripened and sun-dried for bold heat."
+    m2["img"] = I_PEPP
+    meta_list.append(m2)
+
+    m3 = dict(key="cardamom", id="CARDAMOM", name="Cardamom")
+    m3["badge"] = "🏆 8mm+ Bold Export Grade"
+    m3["tag"] = "Western Ghats Green Pods"
+    m3["desc"] = "Bold green pods bursting with sweet oils."
+    m3["img"] = I_CARD
+    meta_list.append(m3)
+
+    m4 = dict(key="cinnamon", id="CINNAMON", name="Cinnamon")
+    m4["badge"] = "🌿 Pure Aromatic Bark"
+    m4["tag"] = "Sweet & Fragrant Quills"
+    m4["desc"] = "Hand-rolled quills with sweet-spicy aroma."
+    m4["img"] = I_CINN
+    meta_list.append(m4)
+
+    m5 = dict(key="clove", id="CLOVE", name="Hand-Picked Whole Cloves")
+    m5["badge"] = "✨ Oil-Rich Whole Buds"
+    m5["tag"] = "Hand-Sorted Whole Laung"
+    m5["desc"] = "Plump whole clove buds rich in natural oil."
+    m5["img"] = I_CLOV
+    meta_list.append(m5)
 
     items = []
+    for m in meta_list:
+        pkey = m["key"]
+        in_stk = False
+        for tk, tv in t1_stock.items():
+            if pkey in tk or tk in pkey:
+                in_stk = tv
+                break
+        if not in_stk:
+            continue
 
-    c1 = dict()
-    c1["id"] = "COFFEE"
-    c1["is_coffee"] = True
-    c1["name"] = "Chikmagalur Filter Coffee"
-    c1["weight"] = w_p
-    c1["price"] = p_p
-    c1["badge"] = "☕ Shade-Grown Estate Roast"
-    c1["tag"] = "South Indian Artisanal Blend"
-    c1["desc"] = "Slow-roasted highland beans for rich aroma."
-    c1["img"] = I_COFF
-    c1["blends"] = blends
-    items.append(c1)
+        matched_t2 = []
+        for r2 in t2_rows:
+            r2n = r2["name"].lower()
+            if pkey in r2n or (pkey == "clove" and "clove" in r2n):
+                matched_t2.append(r2)
 
-    c2 = dict()
-    c2["id"] = "PEPPER"
-    c2["is_coffee"] = False
-    c2["name"] = "Black Pepper"
-    c2["weight"] = w_pep
-    c2["price"] = p_pep
-    c2["badge"] = "🔥 High-Piperine Harvest"
-    c2["tag"] = "Sun-Dried Estate Black Gold"
-    c2["desc"] = "Vine-ripened and sun-dried for bold heat."
-    c2["img"] = I_PEPP
-    items.append(c2)
+        opts = []
+        idx_o = 1
+        for r2 in matched_t2:
+            oid = m["id"] + "_" + str(idx_o)
+            idx_o = idx_o + 1
+            raw_nm = r2["name"].strip()
+            wt_i = r2["wt"]
+            pr_f = r2["price"]
+            sh_f = r2["ship"]
+            if pkey == "coffee":
+                lbl = raw_nm
+            elif len(matched_t2) > 1:
+                lbl = str(wt_i) + "g Pack"
+            else:
+                lbl = raw_nm
+            opts.append(mk_opt(oid, lbl, wt_i, pr_f, sh_f))
 
-    c3 = dict()
-    c3["id"] = "CARDAMOM"
-    c3["is_coffee"] = False
-    c3["name"] = "Cardamom"
-    c3["weight"] = "100g"
-    c3["price"] = p_crd
-    c3["badge"] = "🏆 8mm+ Bold Export Grade"
-    c3["tag"] = "Western Ghats Green Pods"
-    c3["desc"] = "Bold green pods bursting with sweet oils."
-    c3["img"] = I_CARD
-    items.append(c3)
+        if not opts:
+            def_wt = int(to_num(t1_pkg.get(pkey, "100"), 100))
+            oid = m["id"] + "_1"
+            opts.append(mk_opt(oid, m["name"], def_wt, 200.0, 40.0))
 
-    c4 = dict()
-    c4["id"] = "CINNAMON"
-    c4["is_coffee"] = False
-    c4["name"] = "Cinnamon"
-    c4["weight"] = "100g"
-    c4["price"] = p_cin
-    c4["badge"] = "🌿 Pure Aromatic Bark"
-    c4["tag"] = "Sweet & Fragrant Quills"
-    c4["desc"] = "Hand-rolled quills with sweet-spicy aroma."
-    c4["img"] = I_CINN
-    items.append(c4)
-
-    c5 = dict()
-    c5["id"] = "CLOVE"
-    c5["is_coffee"] = False
-    c5["name"] = "Hand-Picked Whole Cloves"
-    c5["weight"] = "50g"
-    c5["price"] = p_clv
-    c5["badge"] = "✨ Oil-Rich Whole Buds"
-    c5["tag"] = "Hand-Sorted Whole Laung"
-    c5["desc"] = "Plump whole clove buds rich in natural oil."
-    c5["img"] = I_CLOV
-    items.append(c5)
+        c_item = dict()
+        c_item["id"] = m["id"]
+        c_item["name"] = m["name"]
+        c_item["badge"] = m["badge"]
+        c_item["tag"] = m["tag"]
+        c_item["desc"] = m["desc"]
+        c_item["img"] = m["img"]
+        c_item["has_selector"] = (pkey == "coffee" or len(opts) > 1)
+        if pkey == "coffee":
+            c_item["sel_title"] = "Select Blend"
+        else:
+            c_item["sel_title"] = "Select Pack Size"
+        c_item["options"] = opts
+        items.append(c_item)
 
     return items
 
 def build_sku_map(catalog):
     sku_map = dict()
     for p in catalog:
-        if p["is_coffee"]:
-            for b in p["blends"]:
-                s = dict()
-                s["id"] = b["id"]
-                s["name"] = p["name"] + " - " + b["label"]
-                s["weight"] = b["weight"]
-                s["price"] = b["price"]
-                sku_map[b["id"]] = s
-        else:
+        for opt in p["options"]:
             s = dict()
-            s["id"] = p["id"]
-            s["name"] = p["name"]
-            s["weight"] = p["weight"]
-            s["price"] = p["price"]
-            sku_map[p["id"]] = s
+            s["id"] = opt["id"]
+            if p["has_selector"]:
+                if p["id"] == "COFFEE":
+                    s["name"] = p["name"] + " (" + opt["label"] + ")"
+                else:
+                    s["name"] = p["name"]
+            else:
+                s["name"] = p["name"]
+            s["weight"] = opt["weight"]
+            s["price"] = opt["price"]
+            s["ship"] = opt["ship"]
+            sku_map[opt["id"]] = s
     return sku_map
 
 def save_order_to_gsheet(orec):
@@ -272,10 +386,7 @@ def dispatch_order(info):
     items_block = NL.join(inv_items)
 
     sub_s = "Rs. " + str(int(round(sub)))
-    if ship == 0:
-        ship_s = "FREE (Rs. 0)"
-    else:
-        ship_s = "Rs. " + str(int(round(ship)))
+    ship_s = "Rs. " + str(int(round(ship)))
     tot_s = "Rs. " + str(int(round(tot)))
 
     cp = []
@@ -385,8 +496,14 @@ st.divider()
 
 if SS.active_tab == "🛍️ Products":
     st.image(I_HERO, use_container_width=True)
-    st.subheader("✨ Select Your Fresh Harvest")
-    st.caption("Select blend and quantities below.")
+    hdr_cols = list(st.columns(2))
+    hc_left = hdr_cols.pop(0)
+    hc_right = hdr_cols.pop(0)
+    hc_left.subheader("✨ Select Your Fresh Harvest")
+    if hc_right.button("🔄 Refresh Catalog"):
+        fetch_sheet_grid.clear()
+        st.rerun()
+    st.caption("Showing live in-stock harvest & pricing from our estate catalog.")
 
     for prod in PRODUCTS:
         with st.container(border=True):
@@ -401,48 +518,60 @@ if SS.active_tab == "🛍️ Products":
                 st.caption(prod["tag"])
                 st.write(prod["desc"])
 
-                if prod["is_coffee"]:
-                    bls = [b["label"] for b in prod["blends"]]
-                    s_l = st.radio("Select Blend", bls)
-                    s_b = None
-                    for b in prod["blends"]:
-                        if s_b is None or b["label"] == s_l:
-                            s_b = b
-                    sid = s_b["id"]
-                    cq = int(SS.cart.get(sid, 0))
-                    ps = str(int(s_b["price"]))
-                    ws = s_b["weight"]
-                    st.markdown("**Rs." + ps + "** / " + ws)
-                    ql = "Qty (" + s_b["label"] + ")"
-                    qk = "qty_" + sid
-                    qv = st.number_input(ql, 0, 50, cq, key=qk)
-                    if qv > 0:
-                        SS.cart[sid] = qv
-                    elif sid in SS.cart:
-                        del SS.cart[sid]
+                opts = prod["options"]
+                if prod["has_selector"]:
+                    lbls = [o["label"] for o in opts]
+                    rk = "sel_" + prod["id"]
+                    s_l = st.radio(prod["sel_title"], lbls, key=rk)
+                    s_opt = None
+                    for o in opts:
+                        if s_opt is None or o["label"] == s_l:
+                            s_opt = o
                 else:
-                    sid = prod["id"]
-                    cq = int(SS.cart.get(sid, 0))
-                    ps = str(int(prod["price"]))
-                    ws = prod["weight"]
-                    st.markdown("**Rs." + ps + "** / " + ws)
-                    qk = "qty_" + sid
-                    qv = st.number_input("Qty", 0, 50, cq, key=qk)
-                    if qv > 0:
-                        SS.cart[sid] = qv
-                    elif sid in SS.cart:
-                        del SS.cart[sid]
+                    s_opt = None
+                    for o in opts:
+                        if s_opt is None:
+                            s_opt = o
 
-    tot_i = sum(SS.cart.values())
+                sid = s_opt["id"]
+                cq = int(SS.cart.get(sid, 0))
+                ps = str(int(s_opt["price"]))
+                sh_s = str(int(s_opt["ship"]))
+                ws = s_opt["weight"]
+                pr_line = "**Rs." + ps + "** / " + ws
+                sh_line = " *(+ Rs." + sh_s + " shipping)*"
+                st.markdown(pr_line + sh_line)
+
+                if prod["has_selector"]:
+                    ql = "Qty (" + s_opt["label"] + ")"
+                else:
+                    ql = "Qty (" + ws + ")"
+                qk = "qty_" + sid
+                qv = st.number_input(ql, 0, 50, cq, key=qk)
+                if qv > 0:
+                    SS.cart[sid] = qv
+                elif sid in SS.cart:
+                    del SS.cart[sid]
+
+    tot_i = 0
     r_sub = 0.0
-    for i, q in SS.cart.items():
+    r_shp = 0.0
+    for i, q in list(SS.cart.items()):
         if i in SKU_MAP:
+            tot_i = tot_i + q
             r_sub = r_sub + (SKU_MAP[i]["price"] * q)
+            r_shp = r_shp + (SKU_MAP[i]["ship"] * q)
+        else:
+            del SS.cart[i]
+
     st.divider()
     if tot_i > 0:
         SS.last_confirmed_id = ""
-        bm = "🛒 " + str(tot_i) + " pack(s) • Rs."
-        st.success(bm + str(round(r_sub, 2)))
+        r_tot = r_sub + r_shp
+        bm1 = "🛒 " + str(tot_i) + " pack(s) • Products: Rs." + str(int(r_sub))
+        bm2 = " + Shipping: Rs." + str(int(r_shp))
+        bm3 = " = **Total: Rs." + str(int(r_tot)) + "**"
+        st.success(bm1 + bm2 + bm3)
         if st.button("Proceed to Checkout ➡️", type="primary"):
             SS.active_tab = "📦 Orders"
             st.rerun()
@@ -531,44 +660,45 @@ elif SS.active_tab == "📦 Orders":
                     st.rerun()
         else:
             p_sub = 0.0
+            sh_c = 0.0
             i_lines = []
             tbl_rows = []
-            tbl_rows.append("| Item | Qty x Rate | Amount |")
-            tbl_rows.append("|:---|:---|:---|")
+            tbl_rows.append("| Item | Qty | Price | Ship | Total |")
+            tbl_rows.append("|:---|:---|:---|:---|:---|")
 
             for pid, qty in SS.cart.items():
                 if pid in SKU_MAP:
                     pr = SKU_MAP[pid]
                     lc = pr["price"] * qty
+                    l_sh = pr["ship"] * qty
+                    l_tot = lc + l_sh
                     p_sub = p_sub + lc
+                    sh_c = sh_c + l_sh
                     up = str(int(pr["price"]))
+                    ush = str(int(pr["ship"]))
                     lcs = str(int(round(lc)))
+                    lshs = str(int(round(l_sh)))
+                    ltots = str(int(round(l_tot)))
                     lp1 = pr["name"] + " (" + pr["weight"] + ")"
-                    lp2 = " x " + str(qty) + " = Rs." + lcs
+                    lp2 = " x " + str(qty) + " = Rs." + lcs + " (+Rs." + lshs + " ship)"
                     i_lines.append(lp1 + lp2)
-                    q_rate = str(qty) + " x Rs." + up
-                    row_s = "| " + lp1 + " | " + q_rate + " | **Rs." + lcs + "** |"
-                    tbl_rows.append(row_s)
+                    c1_s = "| " + lp1 + " | " + str(qty)
+                    c2_s = " | Rs." + lcs + " | Rs." + lshs
+                    c3_s = " | **Rs." + ltots + "** |"
+                    tbl_rows.append(c1_s + c2_s + c3_s)
 
-            F_SHIP = 60.0
-            F_TH = 999.0
-            sh_c = 0.0 if p_sub >= F_TH else F_SHIP
             g_tot = p_sub + sh_c
-
             subs = str(int(round(p_sub)))
-            shps = "FREE (Rs.0)" if sh_c == 0 else "Rs." + str(int(round(sh_c)))
+            shps = str(int(round(sh_c)))
             gts = str(int(round(g_tot)))
 
-            tbl_rows.append("| *Product Subtotal* | | **Rs." + subs + "** |")
-            tbl_rows.append("| *Shipping Charges* | | **" + shps + "** |")
-            tbl_rows.append("| **GRAND TOTAL** | | **Rs." + gts + "** |")
+            tbl_rows.append("| *Product Subtotal* | | **Rs." + subs + "** | | |")
+            tbl_rows.append("| *Total Shipping* | | | **Rs." + shps + "** | |")
+            tbl_rows.append("| **GRAND TOTAL** | | | | **Rs." + gts + "** |")
 
             with st.container(border=True):
                 st.markdown("**📦 Order Summary**")
                 st.markdown(chr(10).join(tbl_rows))
-                if sh_c > 0:
-                    rem = int(F_TH - p_sub)
-                    st.caption("💡 Add Rs." + str(rem) + " more for FREE Shipping!")
 
                 st.markdown("**📍 Delivery Details** *(Mandatory)*")
                 addr_cols = list(st.columns(2))
