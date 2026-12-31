@@ -18,19 +18,76 @@ def now_ist():
 
 SHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
 FARM_FOLDER_ID = "1N10NLwa0ho2EIGjCOq8MmBn-YN-vLpXZ"
+PROD_FOLDER_ID = "15_x7mZ0UMVny0TDjivHSLUajeiZ4w-_a"
 ADMINS = ["MRM", "HNR", "SRS", "ABS"]
 ADMIN_PASS = "Skanda@123"
 
-CDN = "https://lh3.googleusercontent.com/d/"
-I_HERO = CDN + "19CBz2Na-n1yzq5SR3iKS9G6cOJiBijZo=w1200"
-I_CARD = CDN + "18h2H1qnAQXTYu6ARMzH4HI0J1L2XFqAi=w800"
-I_PEPP = CDN + "1i1tNJbDq4GNmUnMIcugblkv14rU-gmqf=w800"
-I_CINN = CDN + "1vw3mJhK5JhJFkGBnABCA1RyZ-yd9FbDo=w800"
-I_CLOV = CDN + "1KW8s_0GVe2ARpLQJYWGvL8nLkyLbhNrd=w800"
-I_COFF = CDN + "13MRt6n4w5vfF2H9PDTcYQu3ZPdsInl53=w800"
+if "img_ver" not in SS:
+    SS.img_ver = now_ist().strftime("%H%M%S")
 
-@st.cache_data(ttl=600)
-def fetch_farm_gallery():
+CDN = "https://lh3.googleusercontent.com/d/"
+
+@st.cache_data(ttl=60)
+def fetch_prod_images(ver_tag):
+    u = (
+        "https://drive.google.com/embeddedfolderview?id="
+        + PROD_FOLDER_ID
+        + "#list"
+    )
+    img_map = dict()
+    img_map["HERO"] = "19CBz2Na-n1yzq5SR3iKS9G6cOJiBijZo"
+    img_map["CARD"] = "18h2H1qnAQXTYu6ARMzH4HI0J1L2XFqAi"
+    img_map["PEPP"] = "1i1tNJbDq4GNmUnMIcugblkv14rU-gmqf"
+    img_map["CINN"] = "1vw3mJhK5JhJFkGBnABCA1RyZ-yd9FbDo"
+    img_map["CLOV"] = "1KW8s_0GVe2ARpLQJYWGvL8nLkyLbhNrd"
+    img_map["COFF"] = "13MRt6n4w5vfF2H9PDTcYQu3ZPdsInl53"
+    try:
+        r = requests.get(u, timeout=8)
+        if r.status_code == 200:
+            chunks = r.text.split("entry-")
+            chunks.pop(0)
+            for ch in chunks:
+                m_id = re.match(r"([A-Za-z0-9_-]+)", ch)
+                m_title = re.search(
+                    r'class="flip-entry-title">([^<]+)<', ch
+                )
+                if m_id and m_title:
+                    fid = m_id.group(1)
+                    tnm = m_title.group(1).lower()
+                    if "all" in tnm or "hero" in tnm or "banner" in tnm:
+                        img_map["HERO"] = fid
+                    elif "cardamom" in tnm or "elakki" in tnm:
+                        img_map["CARD"] = fid
+                    elif "pepper" in tnm or "menasu" in tnm:
+                        img_map["PEPP"] = fid
+                    elif "cinnamon" in tnm or "chakke" in tnm:
+                        img_map["CINN"] = fid
+                    elif "clove" in tnm or "lavanga" in tnm:
+                        img_map["CLOV"] = fid
+                    elif "coffee" in tnm or "kaapi" in tnm:
+                        img_map["COFF"] = fid
+    except Exception:
+        pass
+    sfx = "?v=" + str(ver_tag)
+    out = dict()
+    out["HERO"] = CDN + img_map["HERO"] + "=w1200" + sfx
+    out["CARD"] = CDN + img_map["CARD"] + "=w800" + sfx
+    out["PEPP"] = CDN + img_map["PEPP"] + "=w800" + sfx
+    out["CINN"] = CDN + img_map["CINN"] + "=w800" + sfx
+    out["CLOV"] = CDN + img_map["CLOV"] + "=w800" + sfx
+    out["COFF"] = CDN + img_map["COFF"] + "=w800" + sfx
+    return out
+
+P_IMGS = fetch_prod_images(SS.img_ver)
+I_HERO = P_IMGS["HERO"]
+I_CARD = P_IMGS["CARD"]
+I_PEPP = P_IMGS["PEPP"]
+I_CINN = P_IMGS["CINN"]
+I_CLOV = P_IMGS["CLOV"]
+I_COFF = P_IMGS["COFF"]
+
+@st.cache_data(ttl=60)
+def fetch_farm_gallery(ver_tag):
     u = (
         "https://drive.google.com/embeddedfolderview?id="
         + FARM_FOLDER_ID
@@ -61,9 +118,9 @@ def fetch_farm_gallery():
     out = []
     for fid in found:
         if fid not in known:
-            out.append(CDN + fid + "=w1000")
+            out.append(CDN + fid + "=w1000?v=" + str(ver_tag))
     for fid in known:
-        u_img = CDN + fid + "=w1000"
+        u_img = CDN + fid + "=w1000?v=" + str(ver_tag)
         if u_img not in out:
             out.append(u_img)
     return out
@@ -601,8 +658,11 @@ if SS.active_tab == "🛍️ Products":
     hc_left = hdr_cols.pop(0)
     hc_right = hdr_cols.pop(0)
     hc_left.subheader("✨ Select Your Fresh Harvest")
-    if hc_right.button("🔄 Refresh Catalog"):
+    if hc_right.button("🔄 Refresh Catalog & Images"):
         fetch_sheet_grid.clear()
+        fetch_prod_images.clear()
+        fetch_farm_gallery.clear()
+        SS.img_ver = now_ist().strftime("%H%M%S")
         st.rerun()
     st.caption("Showing live in-stock harvest & pricing from our estate catalog.")
 
@@ -1078,7 +1138,7 @@ elif SS.active_tab == "🌿 About Us":
         "in the heart of the Western Ghats."
     )
 
-    farm_imgs = fetch_farm_gallery()
+    farm_imgs = fetch_farm_gallery(SS.img_ver)
 
     with st.container(border=True):
         st.markdown("#### 🌱 The Pakadarpana Story: Revival in the Western Ghats")
