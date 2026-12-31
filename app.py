@@ -27,13 +27,84 @@ if "img_ver" not in SS:
 
 CDN = "https://lh3.googleusercontent.com/d/"
 
-@st.cache_data(ttl=60)
-def fetch_prod_images(ver_tag):
-    u = (
+def scan_gdrive_folder(folder_id):
+    hdr = dict()
+    hdr["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+    u_emb = (
         "https://drive.google.com/embeddedfolderview?id="
-        + PROD_FOLDER_ID
+        + folder_id
         + "#list"
     )
+    u_pub = "https://drive.google.com/drive/folders/" + folder_id
+    items = []
+    seen = []
+
+    for u in [u_emb, u_pub]:
+        try:
+            r = requests.get(u, headers=hdr, timeout=10)
+            if r.status_code != 200:
+                continue
+            txt = r.text
+            if "entry-" in txt:
+                chunks = txt.split("entry-")
+                chunks.pop(0)
+                for ch in chunks:
+                    m_id = re.match(r"([A-Za-z0-9_-]+)", ch)
+                    m_t = re.search(r'flip-entry-title">([^<]+)<', ch)
+                    if m_id:
+                        fid = m_id.group(1)
+                        tnm = m_t.group(1).strip() if m_t else fid
+                        if (
+                            len(fid) >= 25
+                            and fid != folder_id
+                            and fid not in seen
+                        ):
+                            seen.append(fid)
+                            items.append(dict(id=fid, name=tnm))
+            for m in re.finditer(r'"([A-Za-z0-9_-]{28,35})"', txt):
+                fid = m.group(1)
+                if (
+                    fid != folder_id
+                    and fid not in seen
+                    and not fid.startswith("0B")
+                ):
+                    pos = m.start()
+                    win = txt[pos : pos + 350]
+                    if (
+                        "image/" in win
+                        or ".jpg" in win.lower()
+                        or ".png" in win.lower()
+                        or ".jpeg" in win.lower()
+                        or ".webp" in win.lower()
+                    ):
+                        seen.append(fid)
+                        items.append(dict(id=fid, name=fid))
+        except Exception:
+            pass
+        if items:
+            break
+
+    if not items:
+        try:
+            w_url = st.secrets.get("GSHEET_WEBHOOK_URL", "")
+            if w_url:
+                pr = dict(action="folder_files", folder_id=folder_id)
+                r = requests.get(w_url, params=pr, timeout=10)
+                if r.status_code == 200:
+                    d_list = r.json()
+                    if isinstance(d_list, list):
+                        for d in d_list:
+                            fid = str(d.get("id", ""))
+                            fnm = str(d.get("name", ""))
+                            if fid and fid not in seen:
+                                seen.append(fid)
+                                items.append(dict(id=fid, name=fnm))
+        except Exception:
+            pass
+    return items
+
+@st.cache_data(ttl=60)
+def fetch_prod_images(ver_tag):
     img_map = dict()
     img_map["HERO"] = "19CBz2Na-n1yzq5SR3iKS9G6cOJiBijZo"
     img_map["CARD"] = "18h2H1qnAQXTYu6ARMzH4HI0J1L2XFqAi"
@@ -41,33 +112,24 @@ def fetch_prod_images(ver_tag):
     img_map["CINN"] = "1vw3mJhK5JhJFkGBnABCA1RyZ-yd9FbDo"
     img_map["CLOV"] = "1KW8s_0GVe2ARpLQJYWGvL8nLkyLbhNrd"
     img_map["COFF"] = "13MRt6n4w5vfF2H9PDTcYQu3ZPdsInl53"
-    try:
-        r = requests.get(u, timeout=8)
-        if r.status_code == 200:
-            chunks = r.text.split("entry-")
-            chunks.pop(0)
-            for ch in chunks:
-                m_id = re.match(r"([A-Za-z0-9_-]+)", ch)
-                m_title = re.search(
-                    r'class="flip-entry-title">([^<]+)<', ch
-                )
-                if m_id and m_title:
-                    fid = m_id.group(1)
-                    tnm = m_title.group(1).lower()
-                    if "all" in tnm or "hero" in tnm or "banner" in tnm:
-                        img_map["HERO"] = fid
-                    elif "cardamom" in tnm or "elakki" in tnm:
-                        img_map["CARD"] = fid
-                    elif "pepper" in tnm or "menasu" in tnm:
-                        img_map["PEPP"] = fid
-                    elif "cinnamon" in tnm or "chakke" in tnm:
-                        img_map["CINN"] = fid
-                    elif "clove" in tnm or "lavanga" in tnm:
-                        img_map["CLOV"] = fid
-                    elif "coffee" in tnm or "kaapi" in tnm:
-                        img_map["COFF"] = fid
-    except Exception:
-        pass
+
+    f_list = scan_gdrive_folder(PROD_FOLDER_ID)
+    for item in f_list:
+        fid = item["id"]
+        tnm = item["name"].lower()
+        if "all" in tnm or "hero" in tnm or "banner" in tnm or "group" in tnm:
+            img_map["HERO"] = fid
+        elif "cardamom" in tnm or "elakki" in tnm:
+            img_map["CARD"] = fid
+        elif "pepper" in tnm or "menasu" in tnm:
+            img_map["PEPP"] = fid
+        elif "cinnamon" in tnm or "chakke" in tnm:
+            img_map["CINN"] = fid
+        elif "clove" in tnm or "lavanga" in tnm:
+            img_map["CLOV"] = fid
+        elif "coffee" in tnm or "kaapi" in tnm:
+            img_map["COFF"] = fid
+
     sfx = "?v=" + str(ver_tag)
     out = dict()
     out["HERO"] = CDN + img_map["HERO"] + "=w1200" + sfx
@@ -88,38 +150,10 @@ I_COFF = P_IMGS["COFF"]
 
 @st.cache_data(ttl=60)
 def fetch_farm_gallery(ver_tag):
-    u = (
-        "https://drive.google.com/embeddedfolderview?id="
-        + FARM_FOLDER_ID
-        + "#grid"
-    )
-    known = [
-        "19CBz2Na-n1yzq5SR3iKS9G6cOJiBijZo",
-        "18h2H1qnAQXTYu6ARMzH4HI0J1L2XFqAi",
-        "1i1tNJbDq4GNmUnMIcugblkv14rU-gmqf",
-        "1vw3mJhK5JhJFkGBnABCA1RyZ-yd9FbDo",
-        "1KW8s_0GVe2ARpLQJYWGvL8nLkyLbhNrd",
-        "13MRt6n4w5vfF2H9PDTcYQu3ZPdsInl53",
-    ]
-    found = []
-    try:
-        r = requests.get(u, timeout=8)
-        if r.status_code == 200:
-            raw_ids = re.findall(r"entry-([A-Za-z0-9_-]+)", r.text)
-            for fid in raw_ids:
-                if (
-                    len(fid) >= 25
-                    and fid != FARM_FOLDER_ID
-                    and fid not in found
-                ):
-                    found.append(fid)
-    except Exception:
-        pass
+    f_list = scan_gdrive_folder(FARM_FOLDER_ID)
     out = []
-    for fid in found:
-        if fid not in known:
-            out.append(CDN + fid + "=w1000?v=" + str(ver_tag))
-    for fid in known:
+    for item in f_list:
+        fid = item["id"]
         u_img = CDN + fid + "=w1000?v=" + str(ver_tag)
         if u_img not in out:
             out.append(u_img)
@@ -1131,14 +1165,27 @@ elif SS.active_tab == "📦 Orders":
                         st.rerun()
 
 elif SS.active_tab == "🌿 About Us":
-    st.image(I_HERO, use_container_width=True)
-    st.subheader("🌿 From Our Chikmagalur Estate to Your Kitchen")
+    ab_cols = list(st.columns(2))
+    ab_l = ab_cols.pop(0)
+    ab_r = ab_cols.pop(0)
+    ab_l.subheader("🌿 From Our Chikmagalur Estate to Your Kitchen")
+    if ab_r.button("🔄 Load Latest Farm Photos"):
+        fetch_farm_gallery.clear()
+        fetch_prod_images.clear()
+        SS.img_ver = now_ist().strftime("%H%M%S")
+        st.rerun()
     st.caption(
         "A story of passion, scientific cultivation, and uncompromised purity "
         "in the heart of the Western Ghats."
     )
 
-    farm_imgs = fetch_farm_gallery(SS.img_ver)
+    farm_imgs = list(fetch_farm_gallery(SS.img_ver))
+    if farm_imgs:
+        top_scenic = farm_imgs.pop(0)
+        farm_imgs.append(top_scenic)
+        st.image(top_scenic, use_container_width=True)
+    else:
+        st.image(I_HERO, use_container_width=True)
 
     with st.container(border=True):
         st.markdown("#### 🌱 The Pakadarpana Story: Revival in the Western Ghats")
@@ -1163,11 +1210,11 @@ elif SS.active_tab == "🌿 About Us":
         st.write(s2)
         st.markdown(s3)
 
-    if len(farm_imgs) >= 2:
-        st.markdown("#### 📸 Glimpses from Our Chikmagalur Farm & Harvest")
+    if farm_imgs:
+        st.markdown("#### 📸 Scenic Views from Our Chikmagalur Farm")
         g_idx = 0
-        max_show = min(len(farm_imgs), 6)
-        while g_idx < max_show:
+        total_f = len(farm_imgs)
+        while g_idx < total_f:
             g_cols = list(st.columns(2))
             gl = g_cols.pop(0)
             gr = g_cols.pop(0)
@@ -1176,7 +1223,7 @@ elif SS.active_tab == "🌿 About Us":
                 farm_imgs.append(u_a)
                 st.image(u_a, use_container_width=True)
             g_idx = g_idx + 1
-            if g_idx < max_show:
+            if g_idx < total_f:
                 with gr:
                     u_b = farm_imgs.pop(0)
                     farm_imgs.append(u_b)
