@@ -7,23 +7,8 @@ import io
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
-st.set_page_config(page_title="Pakadarpana", layout="centered")
+st.set_page_config(page_title="Pakadarpana")
 SS = st.session_state
-
-LB = chr(123)
-RB = chr(125)
-css_rules = [
-    ".block-container" + LB + "padding-top:1.2rem!important;",
-    "padding-bottom:1rem!important;max-width:740px!important;" + RB,
-    "div.stVerticalBlock" + LB + "gap:0.4rem!important;" + RB,
-    "h1,h2,h3,h4,p" + LB + "margin-top:0px!important;",
-    "margin-bottom:2px!important;padding-top:0px!important;" + RB,
-    "hr" + LB + "margin:0.35rem 0px!important;" + RB,
-]
-st.markdown(
-    "<style>" + "".join(css_rules) + "</style>",
-    unsafe_allow_html=True,
-)
 
 SHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
 ADMINS = ["MRM", "HNR", "SRS", "ABS"]
@@ -538,10 +523,10 @@ top_cols = list(st.columns(2))
 tl_col = top_cols.pop(0)
 tr_col = top_cols.pop(0)
 with tl_col:
-    st.markdown("## 🌿 PAKADARPANA")
+    st.title("🌿 PAKADARPANA")
 with tr_col:
     if SS.admin_user:
-        st.caption("🛡️ Admin Mode: **" + SS.admin_user + "**")
+        st.success("🛡️ Admin Mode: **" + SS.admin_user + "**")
 
 sub_t1 = "Pure Artisanal Spices & Estate Coffee "
 sub_t2 = "from our farm in Chikmagalur to your Kitchen"
@@ -562,38 +547,37 @@ if sel_t != SS.active_tab:
     SS.active_tab = sel_t
     st.rerun()
 
+st.divider()
+
 if SS.active_tab == "🛍️ Products":
     st.image(I_HERO, use_container_width=True)
     hdr_cols = list(st.columns(2))
     hc_left = hdr_cols.pop(0)
     hc_right = hdr_cols.pop(0)
-    hc_left.markdown("**✨ Select Your Fresh Harvest**")
+    hc_left.subheader("✨ Select Your Fresh Harvest")
     if hc_right.button("🔄 Refresh Catalog"):
         fetch_sheet_grid.clear()
         st.rerun()
+    st.caption("Showing live in-stock harvest & pricing from our estate catalog.")
 
     for prod in PRODUCTS:
         with st.container(border=True):
+            st.caption(prod["badge"])
             cols_p = list(st.columns(2))
             col_left = cols_p.pop(0)
             col_right = cols_p.pop(0)
             with col_left:
                 st.image(prod["img"], use_container_width=True)
             with col_right:
-                st.markdown("**" + prod["name"] + "**")
-                st.caption(prod["badge"] + " • " + prod["desc"])
+                st.markdown("#### " + prod["name"])
+                st.caption(prod["tag"])
+                st.write(prod["desc"])
 
                 opts = prod["options"]
                 if prod["has_selector"]:
                     lbls = [o["label"] for o in opts]
                     rk = "sel_" + prod["id"]
-                    s_l = st.radio(
-                        prod["sel_title"],
-                        lbls,
-                        key=rk,
-                        horizontal=True,
-                        label_visibility="collapsed",
-                    )
+                    s_l = st.radio(prod["sel_title"], lbls, key=rk)
                     s_opt = None
                     for o in opts:
                         if s_opt is None or o["label"] == s_l:
@@ -609,27 +593,20 @@ if SS.active_tab == "🛍️ Products":
                 ps = str(int(s_opt["price"]))
                 sh_s = str(int(s_opt["ship"]))
                 ws = s_opt["weight"]
+                pr_line = "**Rs." + ps + "** / " + ws
+                sh_line = " *(+ Rs." + sh_s + " shipping)*"
+                st.markdown(pr_line + sh_line)
 
-                pr_cols = list(st.columns(2))
-                pr_l = pr_cols.pop(0)
-                pr_r = pr_cols.pop(0)
-                with pr_l:
-                    st.markdown("**Rs." + ps + "** / " + ws)
-                    st.caption("+ Rs." + sh_s + " ship")
-                with pr_r:
-                    qk = "qty_" + sid
-                    qv = st.number_input(
-                        "Qty",
-                        0,
-                        50,
-                        cq,
-                        key=qk,
-                        label_visibility="collapsed",
-                    )
-                    if qv > 0:
-                        SS.cart[sid] = qv
-                    elif sid in SS.cart:
-                        del SS.cart[sid]
+                if prod["has_selector"]:
+                    ql = "Qty (" + s_opt["label"] + ")"
+                else:
+                    ql = "Qty (" + ws + ")"
+                qk = "qty_" + sid
+                qv = st.number_input(ql, 0, 50, cq, key=qk)
+                if qv > 0:
+                    SS.cart[sid] = qv
+                elif sid in SS.cart:
+                    del SS.cart[sid]
 
     tot_i = 0
     r_sub = 0.0
@@ -642,51 +619,25 @@ if SS.active_tab == "🛍️ Products":
         else:
             del SS.cart[i]
 
-    b_cols = list(st.columns(2))
-    b_left = b_cols.pop(0)
-    b_right = b_cols.pop(0)
-    with b_left:
-        if tot_i > 0:
-            SS.last_confirmed_id = ""
-            r_tot = r_sub + r_shp
-            bm1 = "🛒 **" + str(tot_i) + " pack(s)** • Rs." + str(int(r_sub))
-            bm2 = " + Rs." + str(int(r_shp)) + " ship = **Rs." + str(int(r_tot)) + "**"
-            st.markdown(bm1 + bm2)
-            if st.button("Proceed to Checkout ➡️", type="primary"):
-                SS.adm_step_confirmed = False
-                SS.active_tab = "📦 Orders"
-                st.rerun()
-        else:
-            st.caption("👆 Select quantity (+/-) on any product above to order.")
-    with b_right:
-        if SS.admin_user:
-            with st.expander("🛡️ Admin: " + SS.admin_user):
-                if st.button("🚪 Logout Admin"):
-                    SS.admin_user = ""
-                    SS.adm_step_confirmed = False
-                    st.rerun()
-        else:
-            with st.expander("🔒 Admin Login"):
-                sel_adm = st.selectbox("Admin ID", ADMINS)
-                adm_pwd = st.text_input("Password", type="password")
-                if st.button("🔑 Login"):
-                    if adm_pwd == ADMIN_PASS:
-                        SS.admin_user = sel_adm
-                        SS.adm_step_confirmed = False
-                        cloud_all = load_all_orders_from_gsheet()
-                        if cloud_all:
-                            existing_ids = [x["order_id"] for x in SS.order_history]
-                            for co in cloud_all:
-                                if co["order_id"] not in existing_ids:
-                                    SS.order_history.append(co)
-                        st.rerun()
-                    else:
-                        st.error("Invalid Password.")
+    st.divider()
+    if tot_i > 0:
+        SS.last_confirmed_id = ""
+        r_tot = r_sub + r_shp
+        bm1 = "🛒 " + str(tot_i) + " pack(s) • Products: Rs." + str(int(r_sub))
+        bm2 = " + Shipping: Rs." + str(int(r_shp))
+        bm3 = " = **Total: Rs." + str(int(r_tot)) + "**"
+        st.success(bm1 + bm2 + bm3)
+        if st.button("Proceed to Checkout ➡️", type="primary"):
+            SS.adm_step_confirmed = False
+            SS.active_tab = "📦 Orders"
+            st.rerun()
+    else:
+        st.info("👆 Select at least 1 product above.")
 
 elif SS.active_tab == "📦 Orders":
     if SS.admin_user:
         adm_id = SS.admin_user
-        st.markdown("#### 🛡️ Admin Order Desk — " + adm_id)
+        st.subheader("🛡️ Admin Order Desk — " + adm_id)
 
         if not SS.cart:
             if SS.last_confirmed_id:
@@ -883,15 +834,13 @@ elif SS.active_tab == "📦 Orders":
                     st.rerun()
 
     elif not SS.auth_verified:
-        st.markdown("#### 🔐 Verify Your WhatsApp Number")
+        st.subheader("🔐 Verify Your WhatsApp Number")
+        st.write("Verify your mobile number with a 4-digit PIN.")
         with st.container(border=True):
-            v_cols = list(st.columns(2))
-            vl = v_cols.pop(0)
-            vr = v_cols.pop(0)
-            with vl:
-                name_in = st.text_input("Your Full Name *", value=SS.customer_name)
-            with vr:
-                phone_in = st.text_input("10-Digit Mobile *", value=SS.pending_phone)
+            cnm = SS.customer_name
+            name_in = st.text_input("Your Full Name *", value=cnm)
+            pph = SS.pending_phone
+            phone_in = st.text_input("10-Digit Mobile *", value=pph)
             if st.button("📲 Send 4-Digit PIN on WhatsApp"):
                 dgts = "".join(filter(str.isdigit, phone_in))
                 if len(dgts) == 10:
@@ -913,26 +862,21 @@ elif SS.active_tab == "📦 Orders":
                         st.info("Verification PIN: " + pc)
 
             if SS.generated_pin:
-                p_cols = list(st.columns(2))
-                pl = p_cols.pop(0)
-                pr_col = p_cols.pop(0)
-                with pl:
-                    ep = st.text_input("Enter 4-Digit PIN", max_chars=4)
-                with pr_col:
-                    st.write("")
-                    if st.button("🔓 Verify PIN & View Order", type="primary"):
-                        if ep.strip() == SS.generated_pin:
-                            SS.auth_verified = True
-                            SS.verified_phone = SS.pending_phone
-                            cloud_o = load_orders_from_gsheet(SS.verified_phone)
-                            if cloud_o:
-                                existing_ids = [x["order_id"] for x in SS.order_history]
-                                for co in cloud_o:
-                                    if co["order_id"] not in existing_ids:
-                                        SS.order_history.append(co)
-                            st.rerun()
-                        else:
-                            st.error("Incorrect 4-digit PIN.")
+                st.divider()
+                ep = st.text_input("Enter 4-Digit PIN", max_chars=4)
+                if st.button("🔓 Verify PIN & View Order"):
+                    if ep.strip() == SS.generated_pin:
+                        SS.auth_verified = True
+                        SS.verified_phone = SS.pending_phone
+                        cloud_o = load_orders_from_gsheet(SS.verified_phone)
+                        if cloud_o:
+                            existing_ids = [x["order_id"] for x in SS.order_history]
+                            for co in cloud_o:
+                                if co["order_id"] not in existing_ids:
+                                    SS.order_history.append(co)
+                        st.rerun()
+                    else:
+                        st.error("Incorrect 4-digit PIN.")
     else:
         v_n = SS.customer_name
         v_p = SS.verified_phone
@@ -1081,10 +1025,10 @@ elif SS.active_tab == "📦 Orders":
                         st.rerun()
 
 elif SS.active_tab == "🌿 About Us":
-    st.markdown("#### 🌿 About Us")
+    st.subheader("🌿 About Us")
 
 elif SS.active_tab == "🔄 History":
-    st.markdown("#### 🔄 Your Past Orders")
+    st.subheader("🔄 Your Past Orders")
     if SS.admin_user:
         f_opts = [
             "My Admin Orders (" + SS.admin_user + ")",
@@ -1098,11 +1042,7 @@ elif SS.active_tab == "🔄 History":
         h_cols = list(st.columns(2))
         hl = h_cols.pop(0)
         hr = h_cols.pop(0)
-        sel_f = hl.selectbox(
-            "Filter Orders By",
-            f_opts,
-            label_visibility="collapsed",
-        )
+        sel_f = hl.selectbox("Filter Orders By", f_opts)
         if hr.button("🔄 Sync All Orders from Google Sheet"):
             cloud_all = load_all_orders_from_gsheet()
             if cloud_all:
@@ -1129,7 +1069,7 @@ elif SS.active_tab == "🔄 History":
                     my_o.append(o)
 
         if not my_o:
-            st.caption("No matching orders found. Click 'Sync All Orders' above.")
+            st.info("No matching orders found. Click 'Sync All Orders' above.")
         else:
             for past in reversed(my_o):
                 with st.container(border=True):
@@ -1138,40 +1078,40 @@ elif SS.active_tab == "🔄 History":
                     p_by = str(past.get("placed_by", "Customer"))
                     cn_s = str(past.get("customer_name", ""))
                     ph_s = str(past.get("phone", ""))
-                    psv = str(int(round(past["product_subtotal"])))
-                    ssv = str(int(round(past["shipping_cost"])))
-                    tsv = str(int(round(past["grand_total"])))
-
-                    hc1 = list(st.columns(2))
-                    hcl = hc1.pop(0)
-                    hcr = hc1.pop(0)
-                    with hcl:
-                        st.markdown("**#" + oid + "** • " + pdt + " • `" + p_by + "`")
-                        if cn_s or ph_s:
-                            st.caption("👤 " + cn_s + " (+" + ph_s + ") | 📍 " + str(past.get("address", "")) + " - " + str(past.get("pin_code", "")))
-                        st.caption("🛍️ " + " | ".join(past["items_lines"]))
-                    with hcr:
-                        st.markdown("**Total: Rs." + tsv + "** *(Prod: " + psv + " + Ship: " + ssv + ")*")
-                        bk = "repeat_adm_" + oid
-                        if st.button("🔄 Load & Modify", key=bk):
-                            SS.cart = past["cart_snapshot"].copy()
-                            SS.last_confirmed_id = ""
-                            if past.get("customer_name"):
-                                SS.adm_cust_name = past["customer_name"]
-                            if past.get("phone"):
-                                SS.adm_cust_phone = past["phone"]
-                            if past.get("address"):
-                                SS.adm_cust_addr = past["address"]
-                            if past.get("pin_code"):
-                                SS.adm_cust_pin = str(past["pin_code"])
-                            for pid in SKU_MAP:
-                                qv = SS.cart.get(pid, 0)
-                                SS["qty_" + pid] = qv
-                            SS.active_tab = "🛍️ Products"
-                            st.rerun()
+                    hdr_s = "**Order #" + oid + "** • " + pdt + " • 🏷️ `" + p_by + "`"
+                    st.markdown(hdr_s)
+                    if cn_s or ph_s:
+                        st.caption("👤 Customer: " + cn_s + " (+" + ph_s + ")")
+                    for line in past["items_lines"]:
+                        st.write("• " + line)
+                    if past.get("address"):
+                        pin_s = str(past.get("pin_code", ""))
+                        st.caption("📍 " + past["address"] + " - PIN: " + pin_s)
+                    psv = str(round(past["product_subtotal"], 2))
+                    ssv = str(round(past["shipping_cost"], 2))
+                    tsv = str(round(past["grand_total"], 2))
+                    st.caption("Prod: Rs." + psv + " | Ship: Rs." + ssv)
+                    st.markdown("**Total: Rs." + tsv + "**")
+                    bk = "repeat_adm_" + oid
+                    if st.button("🔄 Load & Modify", key=bk):
+                        SS.cart = past["cart_snapshot"].copy()
+                        SS.last_confirmed_id = ""
+                        if past.get("customer_name"):
+                            SS.adm_cust_name = past["customer_name"]
+                        if past.get("phone"):
+                            SS.adm_cust_phone = past["phone"]
+                        if past.get("address"):
+                            SS.adm_cust_addr = past["address"]
+                        if past.get("pin_code"):
+                            SS.adm_cust_pin = str(past["pin_code"])
+                        for pid in SKU_MAP:
+                            qv = SS.cart.get(pid, 0)
+                            SS["qty_" + pid] = qv
+                        SS.active_tab = "🛍️ Products"
+                        st.rerun()
 
     elif not SS.auth_verified:
-        st.caption("Verify phone in Orders tab to view history.")
+        st.info("Verify phone in Orders tab to view history.")
     else:
         vp = SS.verified_phone
         if st.button("🔄 Sync History from Google Sheet"):
@@ -1185,36 +1125,63 @@ elif SS.active_tab == "🔄 History":
         ah = SS.order_history
         my_o = [o for o in ah if o["phone"] == vp]
         if not my_o:
-            st.caption("No past orders found for this phone number.")
+            st.info("No past orders found for this phone number.")
         else:
             for past in reversed(my_o):
                 with st.container(border=True):
                     oid = past["order_id"]
                     pdt = past["date"]
-                    psv = str(int(round(past["product_subtotal"])))
-                    ssv = str(int(round(past["shipping_cost"])))
-                    tsv = str(int(round(past["grand_total"])))
-
-                    hc2 = list(st.columns(2))
-                    hcl2 = hc2.pop(0)
-                    hcr2 = hc2.pop(0)
-                    with hcl2:
-                        st.markdown("**Order #" + oid + "** • " + pdt)
-                        st.caption("🛍️ " + " | ".join(past["items_lines"]))
+                    st.markdown("**Order #" + oid + "** • " + pdt)
+                    for line in past["items_lines"]:
+                        st.write("• " + line)
+                    if past.get("address"):
+                        pin_s = str(past.get("pin_code", ""))
+                        st.caption("📍 " + past["address"] + " - PIN: " + pin_s)
+                    psv = str(round(past["product_subtotal"], 2))
+                    ssv = str(round(past["shipping_cost"], 2))
+                    tsv = str(round(past["grand_total"], 2))
+                    st.caption("Prod: Rs." + psv + " | Ship: Rs." + ssv)
+                    st.markdown("**Total: Rs." + tsv + "**")
+                    bk = "repeat_" + oid
+                    if st.button("🔄 Load & Modify", key=bk):
+                        SS.cart = past["cart_snapshot"].copy()
+                        SS.last_confirmed_id = ""
                         if past.get("address"):
-                            st.caption("📍 " + past["address"] + " - PIN: " + str(past.get("pin_code", "")))
-                    with hcr2:
-                        st.markdown("**Total: Rs." + tsv + "** *(Prod: " + psv + " + Ship: " + ssv + ")*")
-                        bk = "repeat_" + oid
-                        if st.button("🔄 Load & Modify", key=bk):
-                            SS.cart = past["cart_snapshot"].copy()
-                            SS.last_confirmed_id = ""
-                            if past.get("address"):
-                                SS.saved_addr = past["address"]
-                            if past.get("pin_code"):
-                                SS.saved_pin = str(past["pin_code"])
-                            for pid in SKU_MAP:
-                                qv = SS.cart.get(pid, 0)
-                                SS["qty_" + pid] = qv
-                            SS.active_tab = "🛍️ Products"
-                            st.rerun()
+                            SS.saved_addr = past["address"]
+                        if past.get("pin_code"):
+                            SS.saved_pin = str(past["pin_code"])
+                        for pid in SKU_MAP:
+                            qv = SS.cart.get(pid, 0)
+                            SS["qty_" + pid] = qv
+                        SS.active_tab = "🛍️ Products"
+                        st.rerun()
+
+st.divider()
+f_cols = list(st.columns(2))
+f_left = f_cols.pop(0)
+f_right = f_cols.pop(0)
+with f_right:
+    if SS.admin_user:
+        with st.expander("🛡️ Admin: " + SS.admin_user + " (Active)"):
+            st.caption("Logged in as Admin " + SS.admin_user)
+            if st.button("🚪 Logout Admin"):
+                SS.admin_user = ""
+                SS.adm_step_confirmed = False
+                st.rerun()
+    else:
+        with st.expander("🔒 Admin Login"):
+            sel_adm = st.selectbox("Select Admin", ADMINS)
+            adm_pwd = st.text_input("Password", type="password")
+            if st.button("🔑 Login as Admin"):
+                if adm_pwd == ADMIN_PASS:
+                    SS.admin_user = sel_adm
+                    SS.adm_step_confirmed = False
+                    cloud_all = load_all_orders_from_gsheet()
+                    if cloud_all:
+                        existing_ids = [x["order_id"] for x in SS.order_history]
+                        for co in cloud_all:
+                            if co["order_id"] not in existing_ids:
+                                SS.order_history.append(co)
+                    st.rerun()
+                else:
+                    st.error("Invalid Admin Password.")
