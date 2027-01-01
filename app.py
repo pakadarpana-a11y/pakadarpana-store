@@ -559,43 +559,141 @@ def load_orders_from_gsheet(phone_str):
     return out
 
 
-def _get_wappfly_tokens():
-    tokens = []
-    candidate_keys = [
-        "WAPPFLY_TOKEN_1",
-        "WAPPFLY_TOKEN_2",
-        "WAPPFLY_TOKEN_3",
-        "WAPPFLY_TOKEN_4",
-        "WAPPFLY_API_TOKEN_1",
-        "WAPPFLY_API_TOKEN_2",
-        "WAPPFLY_INSTANCE_TOKEN_1",
-        "WAPPFLY_INSTANCE_TOKEN_2",
-        "WAPPFLY_TOKEN",
-        "WAPPFLY_API_TOKEN",
-        "WAPPFLY_API_KEY",
-        "WAPPFLY_KEY_1",
-        "WAPPFLY_KEY_2",
+def _get_sms_gate_creds():
+    u_keys = [
+        "SMS_GATE_USER",
+        "SMS_GATE_USERNAME",
+        "SMSGATE_USER",
+        "SMSGATE_USERNAME",
+        "SMS_USER",
+        "SMS_USERNAME",
     ]
-    for k in candidate_keys:
+    p_keys = [
+        "SMS_GATE_PASS",
+        "SMS_GATE_PASSWORD",
+        "SMSGATE_PASS",
+        "SMSGATE_PASSWORD",
+        "SMS_PASS",
+        "SMS_PASSWORD",
+    ]
+    sg_u = ""
+    sg_p = ""
+    for k in u_keys:
         v = _sec(k, "")
-        if v and v not in tokens:
-            tokens.append(v)
-    csv_v = _sec("WAPPFLY_TOKENS", "")
-    if csv_v:
-        for p in csv_v.split(","):
-            pc = p.strip()
-            if pc and pc not in tokens:
-                tokens.append(pc)
-    try:
-        for sk in st.secrets:
-            sk_up = str(sk).upper()
-            if "WAPPFLY" in sk_up and "URL" not in sk_up:
-                sv = _sec(sk, "")
-                if sv and sv not in tokens:
-                    tokens.append(sv)
-    except Exception:
-        pass
-    return tokens
+        if v:
+            sg_u = v
+            break
+    for k in p_keys:
+        v = _sec(k, "")
+        if v:
+            sg_p = v
+            break
+    return sg_u, sg_p
+
+
+def send_customer_sms(recipient, text_body):
+    dgts = "".join(ch for ch in str(recipient) if ch.isdigit())
+    if len(dgts) == 10:
+        dgts = "91" + dgts
+    phone_e164 = "+" + dgts
+    clean_sms = str(text_body).replace("*", "").replace("_", "")
+
+    sg_u, sg_p = _get_sms_gate_creds()
+    sg_url = _sec(
+        "SMS_GATE_URL",
+        "https://api.sms-gate.app/3rdparty/v1/message",
+    )
+    if not sg_url:
+        sg_url = "https://api.sms-gate.app/3rdparty/v1/message"
+
+    sim_slot = _sec("SMS_SIM_NUMBER", "")
+    last_err = "NO_SMS_GATE_CREDENTIALS_IN_SECRETS"
+
+    if sg_u and sg_p:
+        pld = dict(message=clean_sms, phoneNumbers=[phone_e164])
+        if sim_slot and sim_slot.isdigit():
+            pld["simNumber"] = int(sim_slot)
+        for attempt in range(2):
+            try:
+                r = requests.post(
+                    sg_url,
+                    json=pld,
+                    auth=(sg_u, sg_p),
+                    timeout=15,
+                )
+                if r.status_code in [200, 201, 202]:
+                    return (True, "SMS_GATE_OK")
+                last_err = "HTTP_" + str(r.status_code) + ":" + r.text
+            except Exception as e:
+                last_err = str(e)
+            if attempt == 0:
+                time.sleep(0.5)
+
+    # Optional fallback if TEXTBEE_API_KEY is ever configured in st.secrets
+    tb_key = _sec("TEXTBEE_API_KEY", "")
+    tb_dev = _sec("TEXTBEE_DEVICE_ID", "")
+    if tb_key and tb_dev:
+        tb_url = (
+            "https://api.textbee.dev/api/v1/gateway/devices/"
+            + str(tb_dev)
+            + "/send-sms"
+        )
+        hdr = {"x-api-key": tb_key, "Content-Type": "application/json"}
+        pld = dict(recipients=[phone_e164], message=clean_sms)
+        try:
+            r = requests.post(tb_url, json=pld, headers=hdr, timeout=12)
+            if r.status_code in [200, 201, 202]:
+                return (True, "TEXTBEE_OK")
+            last_err = "TB_" + str(r.status_code) + ":" + r.text
+        except Exception as e:
+            last_err = str(e)
+
+    return (False, last_err)
+
+
+def send_owner_whatsapp(recipient, text_body):
+    g_id = _sec("GREEN_ID_INSTANCE", "710722871626")
+    if not g_id:
+        g_id = "710722871626"
+    g_tk = _sec("GREEN_API_TOKEN", "")
+    u = _sec("WHATSAPP_API_URL", "")
+    t = _sec("WHATSAPP_API_TOKEN", "")
+    if not g_tk and t and (not u or "greenapi.com" in u):
+        g_tk = t
+    chat_id = str(recipient).strip()
+    if "@" not in chat_id:
+        chat_id = chat_id + "@c.us"
+    if g_tk:
+        g_base = "https://7107.api.greenapi.com/waInstance"
+        g_url = g_base + str(g_id) + "/sendMessage/" + str(g_tk)
+        pld = dict(chatId=chat_id, message=text_body)
+        last_err = ""
+        for attempt in range(2):
+            try:
+                r = requests.post(g_url, json=pld, timeout=10)
+                if r.status_code in [200, 201] and "idMessage" in r.text:
+                    return (True, r.text)
+                last_err = r.text
+            except Exception as e:
+                last_err = str(e)
+            if attempt == 0:
+                time.sleep(0.5)
+        return (False, last_err)
+    if u and "greenapi.com" in u:
+        pld = dict(chatId=chat_id, message=text_body)
+        last_err = ""
+        for attempt in range(2):
+            try:
+                r = requests.post(u, json=pld, timeout=10)
+                if r.status_code in [200, 201] and "idMessage" in r.text:
+                    return (True, r.text)
+                last_err = r.text
+            except Exception as e:
+                last_err = str(e)
+            if attempt == 0:
+                time.sleep(0.5)
+        return (False, last_err)
+    return (False, "NO_GREEN_API_CREDENTIALS")
 
 
 def send_whatsapp_text(recipient, text_body, is_owner=None):
@@ -607,93 +705,11 @@ def send_whatsapp_text(recipient, text_body, is_owner=None):
             raw_rec == grp
             or raw_rec == dg
             or raw_rec.endswith("@g.us")
-            or raw_rec == "918618628460"
+            or raw_rec.endswith("@c.us")
         )
-
-    # 1. OWNER NOTIFICATION -> STRICTLY USE GREEN API
     if is_owner:
-        g_id = _sec("GREEN_ID_INSTANCE", "710722871626") or "710722871626"
-        g_tk = _sec("GREEN_API_TOKEN", "")
-        u = _sec("WHATSAPP_API_URL", "")
-        t = _sec("WHATSAPP_API_TOKEN", "")
-        if not g_tk and t and (not u or "greenapi.com" in u):
-            g_tk = t
-        chat_id = raw_rec
-        if "@" not in chat_id:
-            chat_id = chat_id + "@c.us"
-        if g_tk:
-            g_base = "https://7107.api.greenapi.com/waInstance"
-            g_url = g_base + str(g_id) + "/sendMessage/" + str(g_tk)
-            pld = dict(chatId=chat_id, message=text_body)
-            last_err = ""
-            for attempt in range(2):
-                try:
-                    r = requests.post(g_url, json=pld, timeout=10)
-                    if r.status_code in [200, 201] and "idMessage" in r.text:
-                        return (True, r.text)
-                    last_err = r.text
-                except Exception as e:
-                    last_err = str(e)
-                if attempt == 0:
-                    time.sleep(0.5)
-            return (False, last_err)
-        if u and "greenapi.com" in u:
-            pld = dict(chatId=chat_id, message=text_body)
-            last_err = ""
-            for attempt in range(2):
-                try:
-                    r = requests.post(u, json=pld, timeout=10)
-                    if r.status_code in [200, 201] and "idMessage" in r.text:
-                        return (True, r.text)
-                    last_err = r.text
-                except Exception as e:
-                    last_err = str(e)
-                if attempt == 0:
-                    time.sleep(0.5)
-            return (False, last_err)
-        return (False, "NO_GREEN_API_CREDENTIALS")
-
-    # 2. CUSTOMER OTP & ORDER NOTIFICATION -> STRICTLY USE WAPPFLY ONLY (AUTO-FAILOVER ACCT 1 -> ACCT 2)
-    wf_tokens = _get_wappfly_tokens()
-    if not wf_tokens:
-        return (False, "NO_WAPPFLY_TOKENS_IN_SECRETS")
-
-    if "@" not in raw_rec:
-        dgts = "".join(ch for ch in raw_rec if ch.isdigit())
-        if len(dgts) == 10:
-            dgts = "91" + dgts
-        wf_jid = dgts + "@s.whatsapp.net"
-    elif raw_rec.endswith("@c.us"):
-        wf_jid = raw_rec.replace("@c.us", "@s.whatsapp.net")
-    else:
-        wf_jid = raw_rec
-
-    wf_url = _sec("WAPPFLY_API_URL", "https://wappfly.com/api/messages/send")
-    if not wf_url:
-        wf_url = "https://wappfly.com/api/messages/send"
-
-    last_wf_err = ""
-    for idx, wf_tk in enumerate(wf_tokens):
-        hdr = dict()
-        hdr["X-API-Token"] = wf_tk
-        hdr["Content-Type"] = "application/json"
-        pld = dict(to=wf_jid, text=text_body)
-        try:
-            r = requests.post(wf_url, json=pld, headers=hdr, timeout=12)
-            if r.status_code in [200, 201, 202]:
-                return (True, "WAPPFLY_INSTANCE_" + str(idx + 1))
-            last_wf_err = (
-                "WF_"
-                + str(idx + 1)
-                + "_HTTP_"
-                + str(r.status_code)
-                + ":"
-                + r.text
-            )
-        except Exception as e:
-            last_wf_err = "WF_" + str(idx + 1) + "_ERR:" + str(e)
-
-    return (False, last_wf_err)
+        return send_owner_whatsapp(raw_rec, text_body)
+    return send_customer_sms(raw_rec, text_body)
 
 
 def dispatch_order(info):
@@ -724,32 +740,25 @@ def dispatch_order(info):
         idx_n = idx_n + 1
     items_block = NL.join(inv_items)
     tot_s = "Rs. " + str(int(round(tot)))
+
+    # Customer SMS Invoice (Clean, readable SMS layout)
     cp = []
-    cp.append("*PAKADARPANA*")
-    cp.append("_Chikmagalur Estate Coffee & Spices_")
-    cp.append(SEP)
-    cp.append("*ORDER INVOICE*")
-    cp.append("Invoice No : #" + str(oid))
-    cp.append("Date       : " + str(ts))
-    cp.append("Customer   : " + str(cn))
-    cp.append("Mobile     : +" + str(cp_num))
-    cp.append("Mode       : " + str(d_mode))
-    cp.append(SEP)
-    cp.append("*ITEMS ORDERED*")
+    cp.append("PAKADARPANA ORDER INVOICE")
+    cp.append("Order #" + str(oid) + " (" + str(ts) + ")")
+    cp.append("Customer: " + str(cn) + " (+" + str(cp_num) + ")")
+    cp.append("Mode: " + str(d_mode))
+    cp.append("Items:")
     cp.append(items_block)
-    cp.append(SEP)
-    cp.append("*PRODUCT TOTAL : " + tot_s + "*")
+    cp.append("PRODUCT TOTAL: " + tot_s)
     if is_post:
         cp.append(
-            "_Note: Nominal shipment charge will be extra and will be "
-            "notified after booking via India Post._"
+            "Note: Nominal shipment charge extra (notified after India Post booking)."
         )
-    cp.append(SEP)
-    cp.append("*DELIVERY DETAILS*")
-    cp.append(full_addr)
-    cp.append(SEP)
+    cp.append("Delivery: " + full_addr)
     cp.append("Thank you for shopping with Pakadarpana!")
     cust_msg = NL.join(cp)
+
+    # Owner WhatsApp Group Notification (Rich WhatsApp layout via Green API)
     dg = "918618628460@c.us"
     grp = _sec("OWNER_WHATSAPP_GROUP_ID", dg)
     if not grp:
@@ -762,7 +771,7 @@ def dispatch_order(info):
     op.append("Placed By  : " + str(p_by))
     op.append("Mode       : " + str(d_mode))
     op.append("Customer   : " + str(cn))
-    op.append("WhatsApp   : +" + str(cp_num))
+    op.append("Mobile     : +" + str(cp_num))
     op.append(SEP)
     op.append("*ORDER ITEMS*")
     op.append(items_block)
@@ -777,12 +786,13 @@ def dispatch_order(info):
     op.append("*SHIP / DELIVER TO*")
     op.append(full_addr)
     owner_msg = NL.join(op)
+
     if is_adm:
-        ok2, _ = send_whatsapp_text(grp, owner_msg, is_owner=True)
+        ok2, _ = send_owner_whatsapp(grp, owner_msg)
         return True, ok2, cust_msg, owner_msg
     with ThreadPoolExecutor(max_workers=2) as ex:
-        f1 = ex.submit(send_whatsapp_text, cp_num, cust_msg, False)
-        f2 = ex.submit(send_whatsapp_text, grp, owner_msg, True)
+        f1 = ex.submit(send_customer_sms, cp_num, cust_msg)
+        f2 = ex.submit(send_owner_whatsapp, grp, owner_msg)
         ok1, _ = f1.result()
         ok2, _ = f2.result()
     return ok1, ok2, cust_msg, owner_msg
@@ -1138,14 +1148,14 @@ elif SS.active_tab == "📦 Orders":
                     SS.show_balloons = True
                     st.rerun()
     elif not SS.auth_verified:
-        st.subheader("🔐 Verify Your WhatsApp Number")
-        st.write("Verify your mobile number with a 4-digit PIN.")
+        st.subheader("🔐 Verify Your Mobile Number")
+        st.write("Verify your mobile number with a 4-digit PIN sent via SMS.")
         with st.container(border=True):
             cnm = SS.customer_name
             name_in = st.text_input("Your Full Name *", value=cnm)
             pph = SS.pending_phone
             phone_in = st.text_input("10-Digit Mobile *", value=pph)
-            if st.button("📲 Send 4-Digit PIN on WhatsApp"):
+            if st.button("📲 Send 4-Digit PIN via SMS"):
                 dgts = "".join(filter(str.isdigit, phone_in))
                 if len(dgts) == 10:
                     dgts = "91" + dgts
@@ -1155,23 +1165,23 @@ elif SS.active_tab == "📦 Orders":
                     pc = str(random.randint(1000, 9999))
                     SS.pending_phone = dgts
                     SS.customer_name = name_in.strip()
-                    om = "Pakadarpana Verification PIN: *" + pc + "*"
-                    with st.spinner("Sending 4-Digit PIN to your WhatsApp..."):
-                        ok, mode = send_whatsapp_text(dgts, om, is_owner=False)
+                    om = "Pakadarpana Verification PIN: " + pc
+                    with st.spinner("Sending 4-Digit PIN via SMS..."):
+                        ok, mode = send_customer_sms(dgts, om)
                     if ok:
                         SS.generated_pin = pc
                         st.success(
-                            "✅ 4-Digit PIN sent to your WhatsApp (+"
+                            "✅ 4-Digit PIN sent via SMS to +"
                             + dgts
-                            + "). Please check WhatsApp and enter it below."
+                            + ". Please check your SMS messages and enter it below."
                         )
                     else:
                         SS.generated_pin = None
                         st.error(
-                            "⚠️ Unable to send PIN to WhatsApp right now ("
+                            "⚠️ Unable to send PIN via SMS right now ("
                             + str(mode)[:60]
-                            + "). Please check your 10-digit WhatsApp number "
-                            "and click 'Send 4-Digit PIN' again, or contact "
+                            + "). Please check your 10-digit mobile number "
+                            "and click 'Send 4-Digit PIN via SMS' again, or contact "
                             "8618628460 / 9019687566 for help."
                         )
             if SS.generated_pin:
@@ -1208,7 +1218,7 @@ elif SS.active_tab == "📦 Orders":
                     SS.show_balloons = False
                 oid = SS.last_confirmed_id
                 st.button("✅ Order Placed", disabled=True)
-                st.success("🎉 Order #" + oid + " Confirmed! Invoice sent to WhatsApp.")
+                st.success("🎉 Order #" + oid + " Confirmed! Invoice sent via SMS.")
                 n_c = list(st.columns(2))
                 nc_left = n_c.pop(0)
                 nc_right = n_c.pop(0)
@@ -1348,7 +1358,7 @@ elif SS.active_tab == "📦 Orders":
                     inf["is_admin"] = False
                     inf["placed_by"] = "Customer"
                     inf["deliv_mode"] = sel_cm
-                    with st.spinner("Generating Invoice & Sending WhatsApp..."):
+                    with st.spinner("Generating Invoice & Sending SMS..."):
                         res = dispatch_order(inf)
                         ok_c, ok_o, c_pr, o_pr = res
                         rdt = now_ist().strftime("%d-%b-%Y %I:%M %p IST")
