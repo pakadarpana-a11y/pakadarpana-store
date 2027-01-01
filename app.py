@@ -963,15 +963,7 @@ st.divider()
 
 if SS.active_tab == "🛍️ Products":
     st.image(I_HERO, use_container_width=True)
-    hdr_cols = list(st.columns(2))
-    hc_left = hdr_cols.pop(0)
-    hc_right = hdr_cols.pop(0)
-    hc_left.subheader("✨ Select Your Fresh Harvest")
-    if hc_right.button("🔄 Refresh Catalog & Images"):
-        fetch_prod_images.clear()
-        fetch_farm_gallery.clear()
-        SS.img_ver = now_ist().strftime("%H%M%S")
-        st.rerun()
+    st.subheader("✨ Select Your Fresh Harvest")
     st.caption("Showing live in-stock harvest & pricing from our estate catalog.")
     for prod in PRODUCTS:
         with st.container(border=True):
@@ -1732,9 +1724,16 @@ elif SS.active_tab == "🔄 History":
                         st.rerun()
 
 st.divider()
-f_cols = list(st.columns(2))
+f_cols = list(st.columns([5, 1, 6]))
 f_left = f_cols.pop(0)
+f_mid = f_cols.pop(0)
 f_right = f_cols.pop(0)
+with f_mid:
+    if st.button("🔄", key="btm_refresh_btn"):
+        fetch_prod_images.clear()
+        fetch_farm_gallery.clear()
+        SS.img_ver = now_ist().strftime("%H%M%S")
+        st.rerun()
 with f_right:
     if SS.admin_user:
         with st.expander("🛡️ Admin: " + SS.admin_user + " (Active)"):
