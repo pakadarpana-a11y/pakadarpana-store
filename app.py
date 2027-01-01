@@ -5,6 +5,7 @@ import json
 import csv
 import io
 import re
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 
@@ -16,11 +17,102 @@ IST = timezone(timedelta(hours=5, minutes=30))
 def now_ist():
     return datetime.now(IST)
 
+def render_brand_header(adm_usr):
+    LB = chr(123)
+    RB = chr(125)
+    adm_badge = ""
+    if adm_usr:
+        adm_badge = (
+            "<div style='background:#e8f5e9;color:#1b5e20;padding:4px 12px;"
+            "border-radius:16px;font-size:13px;font-weight:700;"
+            "border:1px solid #a5d6a7;'>🛡️ Admin: " + str(adm_usr) + "</div>"
+        )
+    parts = [
+        "<style>",
+        "@keyframes pkd_sway" + LB,
+        "0%,100%" + LB + "transform:rotate(-6deg) scale(1);" + RB,
+        "50%" + LB + "transform:rotate(8deg) scale(1.06);" + RB,
+        RB,
+        "@keyframes pkd_shimmer" + LB,
+        "0%" + LB + "background-position:0% 50%;" + RB,
+        "50%" + LB + "background-position:100% 50%;" + RB,
+        "100%" + LB + "background-position:0% 50%;" + RB,
+        RB,
+        ".pkd-banner" + LB,
+        "background:linear-gradient(135deg,#1b3b22 0%,#2d5a36 55%,#3e2723 100%);",
+        "border-radius:14px;padding:16px 22px;margin-bottom:10px;",
+        "box-shadow:0 6px 18px rgba(27,59,34,0.22);",
+        "border:1px solid rgba(212,175,55,0.45);",
+        RB,
+        ".pkd-top-row" + LB,
+        "display:flex;align-items:center;justify-content:space-between;",
+        "flex-wrap:wrap;gap:10px;",
+        RB,
+        ".pkd-brand-grp" + LB,
+        "display:flex;align-items:center;gap:12px;",
+        RB,
+        ".pkd-leaf-svg" + LB,
+        "width:38px;height:38px;flex-shrink:0;",
+        "animation:pkd_sway 3.2s ease-in-out infinite;",
+        "filter:drop-shadow(0 2px 4px rgba(0,0,0,0.35));",
+        RB,
+        ".pkd-title-txt" + LB,
+        "font-size:30px;font-weight:800;letter-spacing:2.5px;margin:0;",
+        "background:linear-gradient(90deg,#fff8e7,#ffd54f,#a5d6a7,#fff8e7);",
+        "background-size:250% auto;",
+        "-webkit-background-clip:text;-webkit-text-fill-color:transparent;",
+        "animation:pkd_shimmer 5s linear infinite;",
+        "line-height:1.15;",
+        RB,
+        ".pkd-sub-txt" + LB,
+        "color:#e8f5e9;font-size:13.5px;margin-top:6px;font-weight:400;",
+        "letter-spacing:0.3px;opacity:0.95;",
+        RB,
+        "</style>",
+        "<div class='pkd-banner'>",
+        "<div class='pkd-top-row'>",
+        "<div class='pkd-brand-grp'>",
+        "<svg class='pkd-leaf-svg' viewBox='0 0 64 64' ",
+        "xmlns='http://www.w3.org/2000/svg'>",
+        "<path d='M12 52 C12 24 36 10 54 10 C54 28 40 52 12 52 Z' ",
+        "fill='#66bb6a' stroke='#ffd54f' stroke-width='2.5'/>",
+        "<path d='M12 52 Q32 32 52 12' stroke='#fff8e7' ",
+        "stroke-width='2.2' fill='none' stroke-linecap='round'/>",
+        "<circle cx='24' cy='44' r='4' fill='#c62828' ",
+        "stroke='#ffd54f' stroke-width='1.2'/>",
+        "<circle cx='32' cy='38' r='3.5' fill='#ad1457' ",
+        "stroke='#ffd54f' stroke-width='1.2'/>",
+        "</svg>",
+        "<span class='pkd-title-txt'>PAKADARPANA</span>",
+        "</div>",
+        adm_badge,
+        "</div>",
+        "<div class='pkd-sub-txt'>",
+        "✨ Pure Artisanal Spices &amp; Estate Coffee — ",
+        "from our farm in Chikmagalur to your Kitchen",
+        "</div>",
+        "</div>",
+    ]
+    st.markdown("".join(parts), unsafe_allow_html=True)
+
+
 SHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
 FARM_FOLDER_ID = "1N10NLwa0ho2EIGjCOq8MmBn-YN-vLpXZ"
 PROD_FOLDER_ID = "15_x7mZ0UMVny0TDjivHSLUajeiZ4w-_a"
 ADMINS = ["MRM", "HNR", "SRS", "ABS"]
-ADMIN_PASS = "Skanda@123"
+ADM_SALT = "pkd_salt_2026_"
+ADM_HASH = "5f3594c833120fef616e7b311a3901cdc15a6601b235e63a1125f5e25d9a6829"
+
+def verify_admin_pwd(raw_pwd):
+    try:
+        sec_p = st.secrets.get("ADMIN_PASSWORD", "")
+        if sec_p and raw_pwd == str(sec_p):
+            return True
+    except Exception:
+        pass
+    salted = (ADM_SALT + str(raw_pwd)).encode("utf-8")
+    digest = hashlib.sha256(salted).hexdigest()
+    return digest == ADM_HASH
 
 if "img_ver" not in SS:
     SS.img_ver = now_ist().strftime("%H%M%S")
@@ -661,22 +753,13 @@ if "gal_idx" not in SS:
     SS.gal_idx = 0
 if "cust_deliv_mode" not in SS:
     SS.cust_deliv_mode = "Post / Courier"
+if "cust_step_confirmed" not in SS:
+    SS.cust_step_confirmed = False
 
 PRODUCTS = get_catalog()
 SKU_MAP = build_sku_map(PRODUCTS)
 
-top_cols = list(st.columns(2))
-tl_col = top_cols.pop(0)
-tr_col = top_cols.pop(0)
-with tl_col:
-    st.title("🌿 PAKADARPANA")
-with tr_col:
-    if SS.admin_user:
-        st.success("🛡️ Admin Mode: **" + SS.admin_user + "**")
-
-sub_t1 = "Pure Artisanal Spices & Estate Coffee "
-sub_t2 = "from our farm in Chikmagalur to your Kitchen"
-st.caption(sub_t1 + sub_t2)
+render_brand_header(SS.admin_user)
 
 TABS = ["🛍️ Products", "📦 Orders", "🔄 History", "🌿 About Us"]
 if SS.active_tab not in TABS:
@@ -786,6 +869,7 @@ if SS.active_tab == "🛍️ Products":
         st.success(bm1)
         if st.button("Proceed to Checkout ➡️", type="primary"):
             SS.adm_step_confirmed = False
+            SS.cust_step_confirmed = False
             SS.active_tab = "📦 Orders"
             st.rerun()
     else:
@@ -1060,6 +1144,7 @@ elif SS.active_tab == "📦 Orders":
                 nc_right = n_c.pop(0)
                 if nc_left.button("🛍️ Start New Order"):
                     SS.last_confirmed_id = ""
+                    SS.cust_step_confirmed = False
                     SS.active_tab = "🛍️ Products"
                     st.rerun()
                 if nc_right.button("🔄 View Past Orders"):
@@ -1070,7 +1155,77 @@ elif SS.active_tab == "📦 Orders":
                 if st.button("⬅️ Browse Products"):
                     SS.active_tab = "🛍️ Products"
                     st.rerun()
+        elif not SS.cust_step_confirmed:
+            with st.container(border=True):
+                st.markdown("**Step 1: Select Delivery Mode & Address Details**")
+                c_modes = ["Post / Courier", "Self Pickup"]
+                cm_idx = 0 if SS.cust_deliv_mode == "Post / Courier" else 1
+                sel_cm = st.radio(
+                    "Select Delivery Mode *",
+                    c_modes,
+                    index=cm_idx,
+                    horizontal=True,
+                )
+                SS.cust_deliv_mode = sel_cm
+
+                d_addr = SS.saved_addr
+                d_pin = SS.saved_pin
+                if sel_cm == "Post / Courier":
+                    st.info("📦 Note: Shipment charge will be additional.")
+                    addr_cols = list(st.columns(2))
+                    ad_left = addr_cols.pop(0)
+                    ad_right = addr_cols.pop(0)
+                    with ad_left:
+                        d_addr = st.text_input(
+                            "Street Address (House, Street, Area, City) *",
+                            value=SS.saved_addr,
+                        )
+                    with ad_right:
+                        d_pin = st.text_input(
+                            "PIN Code (6-Digit) *",
+                            value=SS.saved_pin,
+                            max_chars=6,
+                        )
+                else:
+                    st.info(
+                        "🏡 Self Pickup selected — click below to review "
+                        "your Order Summary before placing the order."
+                    )
+
+                b_c = list(st.columns(2))
+                b_l = b_c.pop(0)
+                b_r = b_c.pop(0)
+                if b_l.button("⬅️ Edit Items"):
+                    SS.active_tab = "🛍️ Products"
+                    st.rerun()
+                if b_r.button(
+                    "Confirm Delivery & View Order Summary ➡️",
+                    type="primary",
+                ):
+                    clean_addr = d_addr.strip()
+                    clean_pin = d_pin.strip()
+                    if sel_cm == "Post / Courier" and (
+                        not clean_addr or len(clean_addr) < 5
+                    ):
+                        st.error("Street Address is mandatory (min 5 chars).")
+                    elif sel_cm == "Post / Courier" and (
+                        not clean_pin.isdigit() or len(clean_pin) != 6
+                    ):
+                        st.error("6-Digit numerical PIN Code is mandatory.")
+                    else:
+                        if sel_cm == "Post / Courier":
+                            SS.saved_addr = clean_addr
+                            SS.saved_pin = clean_pin
+                        else:
+                            SS.saved_addr = "Self Pickup"
+                            SS.saved_pin = "000000"
+                        SS.cust_step_confirmed = True
+                        st.rerun()
         else:
+            sel_cm = SS.cust_deliv_mode
+            clean_addr = SS.saved_addr
+            clean_pin = SS.saved_pin
+
             p_sub = 0.0
             i_lines = []
             tbl_rows = []
@@ -1097,108 +1252,66 @@ elif SS.active_tab == "📦 Orders":
 
             with st.container(border=True):
                 st.markdown("**📦 Order Summary**")
+                st.caption(
+                    "👤 **Customer:** " + v_n + " (+" + v_p + ") • "
+                    "**Delivery Mode:** " + sel_cm
+                )
+                if sel_cm == "Post / Courier":
+                    st.caption(
+                        "📍 **Delivery Address:** " + clean_addr + " - PIN: " + clean_pin
+                    )
                 st.markdown(chr(10).join(tbl_rows))
-                if SS.cust_deliv_mode == "Post / Courier":
+                if sel_cm == "Post / Courier":
                     st.info(
                         "📮 **Note:** Nominal shipment charge will be extra "
                         "and will be notified after it is booked via India Post."
                     )
 
-                st.divider()
-                st.markdown("**📍 Delivery Mode & Address Details**")
-                c_modes = ["Post / Courier", "Self Pickup"]
-                cm_idx = 0 if SS.cust_deliv_mode == "Post / Courier" else 1
-                sel_cm = st.radio(
-                    "Select Delivery Mode *",
-                    c_modes,
-                    index=cm_idx,
-                    horizontal=True,
-                )
-                if sel_cm != SS.cust_deliv_mode:
-                    SS.cust_deliv_mode = sel_cm
-                    st.rerun()
-
-                d_addr = SS.saved_addr
-                d_pin = SS.saved_pin
-                if sel_cm == "Post / Courier":
-                    st.caption(
-                        "📦 *Shipment charge will be additional (sent via India Post).*"
-                    )
-                    addr_cols = list(st.columns(2))
-                    ad_left = addr_cols.pop(0)
-                    ad_right = addr_cols.pop(0)
-                    with ad_left:
-                        d_addr = st.text_input(
-                            "Street Address (House, Street, Area, City) *",
-                            value=SS.saved_addr,
-                        )
-                    with ad_right:
-                        d_pin = st.text_input(
-                            "PIN Code (6-Digit) *",
-                            value=SS.saved_pin,
-                            max_chars=6,
-                        )
-                else:
-                    st.caption("🏡 *Self Pickup selected — no shipment charges apply.*")
-
                 a_c = list(st.columns(2))
                 ac_left = a_c.pop(0)
                 ac_right = a_c.pop(0)
-                if ac_left.button("⬅️ Edit Items"):
-                    SS.active_tab = "🛍️ Products"
+                if ac_left.button("⬅️ Edit Delivery Mode / Address"):
+                    SS.cust_step_confirmed = False
                     st.rerun()
 
                 if ac_right.button("✅ Place Order", type="primary"):
-                    clean_addr = d_addr.strip()
-                    clean_pin = d_pin.strip()
-                    if sel_cm == "Post / Courier" and (
-                        not clean_addr or len(clean_addr) < 5
-                    ):
-                        st.error("Street Address is mandatory (min 5 chars).")
-                    elif sel_cm == "Post / Courier" and (
-                        not clean_pin.isdigit() or len(clean_pin) != 6
-                    ):
-                        st.error("6-Digit numerical PIN Code is mandatory.")
-                    else:
-                        if sel_cm == "Self Pickup":
-                            clean_addr = "Self Pickup"
-                            clean_pin = "000000"
-                        oid = now_ist().strftime("PKD%m%d%H%M%S")
-                        inf = dict(oid=oid, cname=v_n, cphone=v_p)
-                        inf["caddr"] = clean_addr
-                        inf["cpin"] = clean_pin
-                        inf["lines"] = i_lines
-                        inf["sub"] = p_sub
-                        inf["ship"] = 0.0
-                        inf["tot"] = g_tot
-                        inf["is_admin"] = False
-                        inf["placed_by"] = "Customer"
-                        inf["deliv_mode"] = sel_cm
-                        with st.spinner("Generating Invoice & Sending WhatsApp..."):
-                            res = dispatch_order(inf)
-                            ok_c, ok_o, c_pr, o_pr = res
-                            rdt = now_ist().strftime("%d-%b-%Y %I:%M %p IST")
-                            snp = SS.cart.copy()
-                            orec = dict(order_id=oid, date=rdt, phone=v_p)
-                            orec["customer_name"] = v_n
-                            orec["address"] = clean_addr
-                            orec["pin_code"] = clean_pin
-                            orec["cart_snapshot"] = snp
-                            orec["items_lines"] = i_lines
-                            orec["product_subtotal"] = p_sub
-                            orec["shipping_cost"] = 0.0
-                            orec["grand_total"] = g_tot
-                            orec["placed_by"] = "Customer"
-                            SS.order_history.append(orec)
-                            save_order_to_gsheet(orec)
-                        SS.cart = dict()
-                        SS.saved_addr = ""
-                        SS.saved_pin = ""
-                        for pid in SKU_MAP:
-                            SS["qty_" + pid] = 0
-                        SS.last_confirmed_id = oid
-                        SS.show_balloons = True
-                        st.rerun()
+                    oid = now_ist().strftime("PKD%m%d%H%M%S")
+                    inf = dict(oid=oid, cname=v_n, cphone=v_p)
+                    inf["caddr"] = clean_addr
+                    inf["cpin"] = clean_pin
+                    inf["lines"] = i_lines
+                    inf["sub"] = p_sub
+                    inf["ship"] = 0.0
+                    inf["tot"] = g_tot
+                    inf["is_admin"] = False
+                    inf["placed_by"] = "Customer"
+                    inf["deliv_mode"] = sel_cm
+                    with st.spinner("Generating Invoice & Sending WhatsApp..."):
+                        res = dispatch_order(inf)
+                        ok_c, ok_o, c_pr, o_pr = res
+                        rdt = now_ist().strftime("%d-%b-%Y %I:%M %p IST")
+                        snp = SS.cart.copy()
+                        orec = dict(order_id=oid, date=rdt, phone=v_p)
+                        orec["customer_name"] = v_n
+                        orec["address"] = clean_addr
+                        orec["pin_code"] = clean_pin
+                        orec["cart_snapshot"] = snp
+                        orec["items_lines"] = i_lines
+                        orec["product_subtotal"] = p_sub
+                        orec["shipping_cost"] = 0.0
+                        orec["grand_total"] = g_tot
+                        orec["placed_by"] = "Customer"
+                        SS.order_history.append(orec)
+                        save_order_to_gsheet(orec)
+                    SS.cart = dict()
+                    SS.saved_addr = ""
+                    SS.saved_pin = ""
+                    for pid in SKU_MAP:
+                        SS["qty_" + pid] = 0
+                    SS.last_confirmed_id = oid
+                    SS.cust_step_confirmed = False
+                    SS.show_balloons = True
+                    st.rerun()
 
 elif SS.active_tab == "🌿 About Us":
     st.subheader("🌿 From Our Chikmagalur Estate to Your Kitchen")
@@ -1475,7 +1588,7 @@ with f_right:
             sel_adm = st.selectbox("Select Admin", ADMINS)
             adm_pwd = st.text_input("Password", type="password")
             if st.button("🔑 Login as Admin"):
-                if adm_pwd == ADMIN_PASS:
+                if verify_admin_pwd(adm_pwd):
                     SS.admin_user = sel_adm
                     SS.adm_step_confirmed = False
                     cloud_all = load_all_orders_from_gsheet()
