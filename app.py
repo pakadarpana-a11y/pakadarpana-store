@@ -159,13 +159,12 @@ def fetch_farm_gallery(ver_tag):
             out.append(u_img)
     return out
 
-def mk_opt(oid, label, weight_g, price, ship):
+def mk_opt(oid, label, weight_g, price):
     o = dict()
     o["id"] = oid
     o["label"] = label
     o["weight"] = str(weight_g) + "g"
     o["price"] = float(price)
-    o["ship"] = float(ship)
     return o
 
 def to_num(val_str, default_val):
@@ -256,12 +255,10 @@ def get_catalog():
             elif mode == 2:
                 wt_c = non_empty.pop(0) if non_empty else "250"
                 pr_c = non_empty.pop(0) if non_empty else "200"
-                sh_c = non_empty.pop(0) if non_empty else "40"
                 rec = dict()
                 rec["name"] = prod_c
                 rec["wt"] = int(to_num(wt_c, 250))
                 rec["price"] = to_num(pr_c, 200)
-                rec["ship"] = to_num(sh_c, 40)
                 t2_rows.append(rec)
 
     if not t1_stock:
@@ -272,24 +269,12 @@ def get_catalog():
         t1_stock["clove"] = False
 
     if not t2_rows:
-        t2_rows.append(
-            dict(name="Coffee 100% Pure", wt=250, price=250.0, ship=40.0)
-        )
-        t2_rows.append(
-            dict(name="Coffee 90% 10% Blend", wt=250, price=200.0, ship=40.0)
-        )
-        t2_rows.append(
-            dict(name="Coffee 80% 20% Blend", wt=250, price=200.0, ship=40.0)
-        )
-        t2_rows.append(
-            dict(name="Black Pepper", wt=250, price=300.0, ship=40.0)
-        )
-        t2_rows.append(
-            dict(name="Cardamom", wt=100, price=500.0, ship=40.0)
-        )
-        t2_rows.append(
-            dict(name="Cardamom", wt=50, price=250.0, ship=40.0)
-        )
+        t2_rows.append(dict(name="Coffee 100% Pure", wt=250, price=250.0))
+        t2_rows.append(dict(name="Coffee 90% 10% Blend", wt=250, price=200.0))
+        t2_rows.append(dict(name="Coffee 80% 20% Blend", wt=250, price=200.0))
+        t2_rows.append(dict(name="Black Pepper", wt=250, price=300.0))
+        t2_rows.append(dict(name="Cardamom", wt=100, price=500.0))
+        t2_rows.append(dict(name="Cardamom", wt=50, price=250.0))
 
     meta_list = []
 
@@ -353,19 +338,18 @@ def get_catalog():
             raw_nm = " ".join(r2["name"].split())
             wt_i = r2["wt"]
             pr_f = r2["price"]
-            sh_f = r2["ship"]
             if pkey == "coffee":
                 lbl = raw_nm
             elif len(matched_t2) > 1:
                 lbl = str(wt_i) + "g Pack"
             else:
                 lbl = raw_nm
-            opts.append(mk_opt(oid, lbl, wt_i, pr_f, sh_f))
+            opts.append(mk_opt(oid, lbl, wt_i, pr_f))
 
         if not opts:
             def_wt = int(to_num(t1_pkg.get(pkey, "100"), 100))
             oid = m["id"] + "_1"
-            opts.append(mk_opt(oid, m["name"], def_wt, 200.0, 40.0))
+            opts.append(mk_opt(oid, m["name"], def_wt, 200.0))
 
         c_item = dict()
         c_item["id"] = m["id"]
@@ -399,7 +383,6 @@ def build_sku_map(catalog):
                 s["name"] = p["name"]
             s["weight"] = opt["weight"]
             s["price"] = opt["price"]
-            s["ship"] = opt["ship"]
             sku_map[opt["id"]] = s
     return sku_map
 
@@ -542,18 +525,18 @@ def dispatch_order(info):
     cpin = info["cpin"]
     lines = info["lines"]
     sub = info["sub"]
-    ship = info["ship"]
     tot = info["tot"]
     is_adm = info.get("is_admin", False)
     p_by = info.get("placed_by", "Customer")
-    d_mode = info.get("deliv_mode", "Shipment")
+    d_mode = info.get("deliv_mode", "Post / Courier")
 
     NL = chr(10)
     SEP = "--------------------------------"
     ts = now_ist().strftime("%d %b %Y, %I:%M %p IST")
     one_addr = " ".join(str(ca).splitlines()).strip()
-    if d_mode == "Pickup / Delivery":
-        full_addr = "Pickup / Direct Delivery"
+    is_post = ("post" in d_mode.lower()) or ("ship" in d_mode.lower())
+    if not is_post:
+        full_addr = d_mode
     else:
         full_addr = one_addr + " - PIN: " + str(cpin)
 
@@ -564,11 +547,6 @@ def dispatch_order(info):
         idx_n = idx_n + 1
     items_block = NL.join(inv_items)
 
-    sub_s = "Rs. " + str(int(round(sub)))
-    if ship == 0:
-        ship_s = "Rs. 0 (" + d_mode + ")"
-    else:
-        ship_s = "Rs. " + str(int(round(ship)))
     tot_s = "Rs. " + str(int(round(tot)))
 
     cp = []
@@ -580,13 +558,17 @@ def dispatch_order(info):
     cp.append("Date       : " + str(ts))
     cp.append("Customer   : " + str(cn))
     cp.append("Mobile     : +" + str(cp_num))
+    cp.append("Mode       : " + str(d_mode))
     cp.append(SEP)
     cp.append("*ITEMS ORDERED*")
     cp.append(items_block)
     cp.append(SEP)
-    cp.append("Items Subtotal : " + sub_s)
-    cp.append("Shipping Fee   : " + ship_s)
-    cp.append("*GRAND TOTAL   : " + tot_s + "*")
+    cp.append("*PRODUCT TOTAL : " + tot_s + "*")
+    if is_post:
+        cp.append(
+            "_Note: Nominal shipment charge will be extra and will be "
+            "notified after booking via India Post._"
+        )
     cp.append(SEP)
     cp.append("*DELIVERY DETAILS*")
     cp.append(full_addr)
@@ -613,9 +595,12 @@ def dispatch_order(info):
     op.append("*ORDER ITEMS*")
     op.append(items_block)
     op.append(SEP)
-    op.append("Items Subtotal : " + sub_s)
-    op.append("Shipping Fee   : " + ship_s)
-    op.append("*TOTAL PAYABLE : " + tot_s + "*")
+    op.append("*PRODUCT TOTAL : " + tot_s + "*")
+    if is_post:
+        op.append(
+            "_Note: Nominal shipment charge extra (to be notified after "
+            "India Post booking)._"
+        )
     op.append(SEP)
     op.append("*SHIP / DELIVER TO*")
     op.append(full_addr)
@@ -674,6 +659,8 @@ if "prev_sel" not in SS:
     SS.prev_sel = dict()
 if "gal_idx" not in SS:
     SS.gal_idx = 0
+if "cust_deliv_mode" not in SS:
+    SS.cust_deliv_mode = "Post / Courier"
 
 PRODUCTS = get_catalog()
 SKU_MAP = build_sku_map(PRODUCTS)
@@ -768,11 +755,9 @@ if SS.active_tab == "🛍️ Products":
                 sid = s_opt["id"]
                 cq = int(SS.cart.get(sid, 0))
                 ps = str(int(s_opt["price"]))
-                sh_s = str(int(s_opt["ship"]))
                 ws = s_opt["weight"]
                 pr_line = "**Rs." + ps + "** / " + ws
-                sh_line = " *(+ Rs." + sh_s + " shipping)*"
-                st.markdown(pr_line + sh_line)
+                st.markdown(pr_line)
 
                 if prod["has_selector"]:
                     ql = "Qty (" + s_opt["label"] + ")"
@@ -787,23 +772,18 @@ if SS.active_tab == "🛍️ Products":
 
     tot_i = 0
     r_sub = 0.0
-    r_shp = 0.0
     for i, q in list(SS.cart.items()):
         if i in SKU_MAP:
             tot_i = tot_i + q
             r_sub = r_sub + (SKU_MAP[i]["price"] * q)
-            r_shp = r_shp + (SKU_MAP[i]["ship"] * q)
         else:
             del SS.cart[i]
 
     st.divider()
     if tot_i > 0:
         SS.last_confirmed_id = ""
-        r_tot = r_sub + r_shp
-        bm1 = "🛒 " + str(tot_i) + " pack(s) • Products: Rs." + str(int(r_sub))
-        bm2 = " + Shipping: Rs." + str(int(r_shp))
-        bm3 = " = **Total: Rs." + str(int(r_tot)) + "**"
-        st.success(bm1 + bm2 + bm3)
+        bm1 = "🛒 " + str(tot_i) + " pack(s) • **Total: Rs." + str(int(r_sub)) + "**"
+        st.success(bm1)
         if st.button("Proceed to Checkout ➡️", type="primary"):
             SS.adm_step_confirmed = False
             SS.active_tab = "📦 Orders"
@@ -853,6 +833,8 @@ elif SS.active_tab == "📦 Orders":
                     horizontal=True,
                 )
                 SS.adm_deliv_mode = sel_m
+                if sel_m == "Shipment":
+                    st.info("📦 Note: Shipment charge will be additional.")
 
                 c_cols = list(st.columns(2))
                 cc_left = c_cols.pop(0)
@@ -926,36 +908,26 @@ elif SS.active_tab == "📦 Orders":
             sh_c = 0.0
             i_lines = []
             tbl_rows = []
-            tbl_rows.append("| Item | Qty | Price | Ship | Total |")
-            tbl_rows.append("|:---|:---|:---|:---|:---|")
+            tbl_rows.append("| Item | Qty | Price | Total |")
+            tbl_rows.append("|:---|:---|:---|:---|")
 
             for pid, qty in SS.cart.items():
                 if pid in SKU_MAP:
                     pr = SKU_MAP[pid]
                     lc = pr["price"] * qty
-                    l_sh = 0.0 if d_mode == "Pickup / Delivery" else (pr["ship"] * qty)
-                    l_tot = lc + l_sh
                     p_sub = p_sub + lc
-                    sh_c = sh_c + l_sh
+                    up = str(int(pr["price"]))
                     lcs = str(int(round(lc)))
-                    lshs = str(int(round(l_sh)))
-                    ltots = str(int(round(l_tot)))
                     lp1 = pr["name"] + " (" + pr["weight"] + ")"
-                    lp2 = " x " + str(qty) + " = Rs." + lcs + " (+Rs." + lshs + " ship)"
+                    lp2 = " x " + str(qty) + " = Rs." + lcs
                     i_lines.append(lp1 + lp2)
                     c1_s = "| " + lp1 + " | " + str(qty)
-                    c2_s = " | Rs." + lcs + " | Rs." + lshs
-                    c3_s = " | **Rs." + ltots + "** |"
-                    tbl_rows.append(c1_s + c2_s + c3_s)
+                    c2_s = " | Rs." + up + " | **Rs." + lcs + "** |"
+                    tbl_rows.append(c1_s + c2_s)
 
-            g_tot = p_sub + sh_c
-            subs = str(int(round(p_sub)))
-            shps = str(int(round(sh_c)))
+            g_tot = p_sub
             gts = str(int(round(g_tot)))
-
-            tbl_rows.append("| *Product Subtotal* | | **Rs." + subs + "** | | |")
-            tbl_rows.append("| *Total Shipping* | | | **Rs." + shps + "** | |")
-            tbl_rows.append("| **GRAND TOTAL** | | | | **Rs." + gts + "** |")
+            tbl_rows.append("| **GRAND TOTAL** | | | **Rs." + gts + "** |")
 
             with st.container(border=True):
                 st.markdown("**📦 Order Summary (Admin: " + adm_id + ")**")
@@ -964,6 +936,11 @@ elif SS.active_tab == "📦 Orders":
                 if d_mode == "Shipment":
                     st.caption("📍 **Ship To:** " + c_addr + " - PIN: " + c_pin)
                 st.markdown(chr(10).join(tbl_rows))
+                if d_mode == "Shipment":
+                    st.info(
+                        "📮 **Note:** Nominal shipment charge will be extra "
+                        "and will be notified after it is booked via India Post."
+                    )
 
                 a_c = list(st.columns(2))
                 ac_left = a_c.pop(0)
@@ -980,7 +957,7 @@ elif SS.active_tab == "📦 Orders":
                     inf["cpin"] = c_pin
                     inf["lines"] = i_lines
                     inf["sub"] = p_sub
-                    inf["ship"] = sh_c
+                    inf["ship"] = 0.0
                     inf["tot"] = g_tot
                     inf["is_admin"] = True
                     inf["placed_by"] = p_by_tag
@@ -997,7 +974,7 @@ elif SS.active_tab == "📦 Orders":
                         orec["cart_snapshot"] = snp
                         orec["items_lines"] = i_lines
                         orec["product_subtotal"] = p_sub
-                        orec["shipping_cost"] = sh_c
+                        orec["shipping_cost"] = 0.0
                         orec["grand_total"] = g_tot
                         orec["placed_by"] = p_by_tag
                         SS.order_history.append(orec)
@@ -1095,61 +1072,74 @@ elif SS.active_tab == "📦 Orders":
                     st.rerun()
         else:
             p_sub = 0.0
-            sh_c = 0.0
             i_lines = []
             tbl_rows = []
-            tbl_rows.append("| Item | Qty | Price | Ship | Total |")
-            tbl_rows.append("|:---|:---|:---|:---|:---|")
+            tbl_rows.append("| Item | Qty | Price | Total |")
+            tbl_rows.append("|:---|:---|:---|:---|")
 
             for pid, qty in SS.cart.items():
                 if pid in SKU_MAP:
                     pr = SKU_MAP[pid]
                     lc = pr["price"] * qty
-                    l_sh = pr["ship"] * qty
-                    l_tot = lc + l_sh
                     p_sub = p_sub + lc
-                    sh_c = sh_c + l_sh
                     up = str(int(pr["price"]))
-                    ush = str(int(pr["ship"]))
                     lcs = str(int(round(lc)))
-                    lshs = str(int(round(l_sh)))
-                    ltots = str(int(round(l_tot)))
                     lp1 = pr["name"] + " (" + pr["weight"] + ")"
-                    lp2 = " x " + str(qty) + " = Rs." + lcs + " (+Rs." + lshs + " ship)"
+                    lp2 = " x " + str(qty) + " = Rs." + lcs
                     i_lines.append(lp1 + lp2)
                     c1_s = "| " + lp1 + " | " + str(qty)
-                    c2_s = " | Rs." + lcs + " | Rs." + lshs
-                    c3_s = " | **Rs." + ltots + "** |"
-                    tbl_rows.append(c1_s + c2_s + c3_s)
+                    c2_s = " | Rs." + up + " | **Rs." + lcs + "** |"
+                    tbl_rows.append(c1_s + c2_s)
 
-            g_tot = p_sub + sh_c
-            subs = str(int(round(p_sub)))
-            shps = str(int(round(sh_c)))
+            g_tot = p_sub
             gts = str(int(round(g_tot)))
-
-            tbl_rows.append("| *Product Subtotal* | | **Rs." + subs + "** | | |")
-            tbl_rows.append("| *Total Shipping* | | | **Rs." + shps + "** | |")
-            tbl_rows.append("| **GRAND TOTAL** | | | | **Rs." + gts + "** |")
+            tbl_rows.append("| **GRAND TOTAL** | | | **Rs." + gts + "** |")
 
             with st.container(border=True):
                 st.markdown("**📦 Order Summary**")
                 st.markdown(chr(10).join(tbl_rows))
+                if SS.cust_deliv_mode == "Post / Courier":
+                    st.info(
+                        "📮 **Note:** Nominal shipment charge will be extra "
+                        "and will be notified after it is booked via India Post."
+                    )
 
-                st.markdown("**📍 Delivery Details** *(Mandatory)*")
-                addr_cols = list(st.columns(2))
-                ad_left = addr_cols.pop(0)
-                ad_right = addr_cols.pop(0)
-                with ad_left:
-                    d_addr = st.text_input(
-                        "Street Address (House, Street, Area, City) *",
-                        value=SS.saved_addr,
+                st.divider()
+                st.markdown("**📍 Delivery Mode & Address Details**")
+                c_modes = ["Post / Courier", "Self Pickup"]
+                cm_idx = 0 if SS.cust_deliv_mode == "Post / Courier" else 1
+                sel_cm = st.radio(
+                    "Select Delivery Mode *",
+                    c_modes,
+                    index=cm_idx,
+                    horizontal=True,
+                )
+                if sel_cm != SS.cust_deliv_mode:
+                    SS.cust_deliv_mode = sel_cm
+                    st.rerun()
+
+                d_addr = SS.saved_addr
+                d_pin = SS.saved_pin
+                if sel_cm == "Post / Courier":
+                    st.caption(
+                        "📦 *Shipment charge will be additional (sent via India Post).*"
                     )
-                with ad_right:
-                    d_pin = st.text_input(
-                        "PIN Code (6-Digit) *",
-                        value=SS.saved_pin,
-                        max_chars=6,
-                    )
+                    addr_cols = list(st.columns(2))
+                    ad_left = addr_cols.pop(0)
+                    ad_right = addr_cols.pop(0)
+                    with ad_left:
+                        d_addr = st.text_input(
+                            "Street Address (House, Street, Area, City) *",
+                            value=SS.saved_addr,
+                        )
+                    with ad_right:
+                        d_pin = st.text_input(
+                            "PIN Code (6-Digit) *",
+                            value=SS.saved_pin,
+                            max_chars=6,
+                        )
+                else:
+                    st.caption("🏡 *Self Pickup selected — no shipment charges apply.*")
 
                 a_c = list(st.columns(2))
                 ac_left = a_c.pop(0)
@@ -1161,24 +1151,29 @@ elif SS.active_tab == "📦 Orders":
                 if ac_right.button("✅ Place Order", type="primary"):
                     clean_addr = d_addr.strip()
                     clean_pin = d_pin.strip()
-                    if not clean_addr or len(clean_addr) < 5:
+                    if sel_cm == "Post / Courier" and (
+                        not clean_addr or len(clean_addr) < 5
+                    ):
                         st.error("Street Address is mandatory (min 5 chars).")
-                    elif not clean_pin.isdigit() or len(clean_pin) != 6:
+                    elif sel_cm == "Post / Courier" and (
+                        not clean_pin.isdigit() or len(clean_pin) != 6
+                    ):
                         st.error("6-Digit numerical PIN Code is mandatory.")
                     else:
-                        SS.saved_addr = clean_addr
-                        SS.saved_pin = clean_pin
+                        if sel_cm == "Self Pickup":
+                            clean_addr = "Self Pickup"
+                            clean_pin = "000000"
                         oid = now_ist().strftime("PKD%m%d%H%M%S")
                         inf = dict(oid=oid, cname=v_n, cphone=v_p)
                         inf["caddr"] = clean_addr
                         inf["cpin"] = clean_pin
                         inf["lines"] = i_lines
                         inf["sub"] = p_sub
-                        inf["ship"] = sh_c
+                        inf["ship"] = 0.0
                         inf["tot"] = g_tot
                         inf["is_admin"] = False
                         inf["placed_by"] = "Customer"
-                        inf["deliv_mode"] = "Shipment"
+                        inf["deliv_mode"] = sel_cm
                         with st.spinner("Generating Invoice & Sending WhatsApp..."):
                             res = dispatch_order(inf)
                             ok_c, ok_o, c_pr, o_pr = res
@@ -1191,7 +1186,7 @@ elif SS.active_tab == "📦 Orders":
                             orec["cart_snapshot"] = snp
                             orec["items_lines"] = i_lines
                             orec["product_subtotal"] = p_sub
-                            orec["shipping_cost"] = sh_c
+                            orec["shipping_cost"] = 0.0
                             orec["grand_total"] = g_tot
                             orec["placed_by"] = "Customer"
                             SS.order_history.append(orec)
@@ -1402,10 +1397,7 @@ elif SS.active_tab == "🔄 History":
                     if past.get("address"):
                         pin_s = str(past.get("pin_code", ""))
                         st.caption("📍 " + past["address"] + " - PIN: " + pin_s)
-                    psv = str(round(past["product_subtotal"], 2))
-                    ssv = str(round(past["shipping_cost"], 2))
-                    tsv = str(round(past["grand_total"], 2))
-                    st.caption("Prod: Rs." + psv + " | Ship: Rs." + ssv)
+                    tsv = str(int(round(past["grand_total"])))
                     st.markdown("**Total: Rs." + tsv + "**")
                     bk = "repeat_adm_" + oid
                     if st.button("🔄 Load & Modify", key=bk):
@@ -1450,10 +1442,7 @@ elif SS.active_tab == "🔄 History":
                     if past.get("address"):
                         pin_s = str(past.get("pin_code", ""))
                         st.caption("📍 " + past["address"] + " - PIN: " + pin_s)
-                    psv = str(round(past["product_subtotal"], 2))
-                    ssv = str(round(past["shipping_cost"], 2))
-                    tsv = str(round(past["grand_total"], 2))
-                    st.caption("Prod: Rs." + psv + " | Ship: Rs." + ssv)
+                    tsv = str(int(round(past["grand_total"])))
                     st.markdown("**Total: Rs." + tsv + "**")
                     bk = "repeat_" + oid
                     if st.button("🔄 Load & Modify", key=bk):
