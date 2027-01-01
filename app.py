@@ -103,13 +103,23 @@ ADMINS = ["MRM", "HNR", "SRS", "ABS"]
 ADM_SALT = "pkd_salt_2026_"
 ADM_HASH = "5f3594c833120fef616e7b311a3901cdc15a6601b235e63a1125f5e25d9a6829"
 
-def verify_admin_pwd(raw_pwd):
+def _sec(key_name, default_val=""):
     try:
-        sec_p = st.secrets.get("ADMIN_PASSWORD", "")
-        if sec_p and raw_pwd == str(sec_p):
-            return True
+        if key_name in st.secrets:
+            val = st.secrets[key_name]
+            return str(val).strip() if val is not None else default_val
     except Exception:
         pass
+    try:
+        val = st.secrets.get(key_name, default_val)
+        return str(val).strip() if val is not None else default_val
+    except Exception:
+        return default_val
+
+def verify_admin_pwd(raw_pwd):
+    sec_p = _sec("ADMIN_PASSWORD", "")
+    if sec_p and raw_pwd == sec_p:
+        return True
     salted = (ADM_SALT + str(raw_pwd)).encode("utf-8")
     digest = hashlib.sha256(salted).hexdigest()
     return digest == ADM_HASH
@@ -178,7 +188,7 @@ def scan_gdrive_folder(folder_id):
 
     if not items:
         try:
-            w_url = st.secrets.get("GSHEET_WEBHOOK_URL", "")
+            w_url = _sec("GSHEET_WEBHOOK_URL", "")
             if w_url:
                 pr = dict(action="folder_files", folder_id=folder_id)
                 r = requests.get(w_url, params=pr, timeout=10)
@@ -286,7 +296,7 @@ def fetch_sheet_grid():
         except Exception:
             pass
     try:
-        w_url = st.secrets.get("GSHEET_WEBHOOK_URL", "")
+        w_url = _sec("GSHEET_WEBHOOK_URL", "")
         if w_url:
             pr = dict(action="catalog", cb=ts_bust)
             r = requests.get(w_url, params=pr, timeout=8)
@@ -479,10 +489,7 @@ def build_sku_map(catalog):
     return sku_map
 
 def save_order_to_gsheet(orec):
-    try:
-        w_url = st.secrets.get("GSHEET_WEBHOOK_URL", "")
-    except Exception:
-        w_url = ""
+    w_url = _sec("GSHEET_WEBHOOK_URL", "")
     if not w_url:
         return (False, "NO_URL_IN_SECRETS")
     pld = dict()
@@ -532,10 +539,7 @@ def parse_gsheet_row(row):
     return rec
 
 def load_all_orders_from_gsheet():
-    try:
-        w_url = st.secrets.get("GSHEET_WEBHOOK_URL", "")
-    except Exception:
-        w_url = ""
+    w_url = _sec("GSHEET_WEBHOOK_URL", "")
     if not w_url:
         return []
     try:
@@ -561,62 +565,64 @@ def load_orders_from_gsheet(phone_str):
     return out
 
 def send_whatsapp_text(recipient, text_body):
-    try:
-        g_id = str(st.secrets.get("GREEN_ID_INSTANCE", "710722871626")).strip()
-        g_tk = str(st.secrets.get("GREEN_API_TOKEN", "")).strip()
-        u = str(st.secrets.get("WHATSAPP_API_URL", "")).strip()
-        t = str(st.secrets.get("WHATSAPP_API_TOKEN", "")).strip()
-    except Exception:
+    g_id = _sec("GREEN_ID_INSTANCE", "710722871626")
+    if not g_id:
         g_id = "710722871626"
-        g_tk = ""
-        u = ""
-        t = ""
+    g_tk = _sec("GREEN_API_TOKEN", "")
+    u = _sec("WHATSAPP_API_URL", "")
+    t = _sec("WHATSAPP_API_TOKEN", "")
+
+    if not g_tk and t and (not u or "greenapi.com" in u):
+        g_tk = t
 
     chat_id = str(recipient).strip()
     if "@" not in chat_id:
         chat_id = chat_id + "@c.us"
 
-    target_url = ""
     if g_tk:
         g_base = "https://7107.api.greenapi.com/waInstance"
-        target_url = g_base + str(g_id) + "/sendMessage/" + str(g_tk)
-    elif u and "greenapi.com" in u:
-        target_url = u
-
-    if target_url:
+        g_url = g_base + str(g_id) + "/sendMessage/" + str(g_tk)
         pld = dict(chatId=chat_id, message=text_body)
         last_err = ""
-        for attempt in range(3):
+        for attempt in range(2):
             try:
-                r = requests.post(target_url, json=pld, timeout=12)
+                r = requests.post(g_url, json=pld, timeout=10)
                 if r.status_code in [200, 201] and "idMessage" in r.text:
                     return (True, r.text)
                 last_err = r.text
             except Exception as e:
                 last_err = str(e)
-            if attempt < 2:
-                time.sleep(0.8)
+            if attempt == 0:
+                time.sleep(0.5)
+        return (False, last_err)
+
+    if u and "greenapi.com" in u:
+        pld = dict(chatId=chat_id, message=text_body)
+        last_err = ""
+        for attempt in range(2):
+            try:
+                r = requests.post(u, json=pld, timeout=10)
+                if r.status_code in [200, 201] and "idMessage" in r.text:
+                    return (True, r.text)
+                last_err = r.text
+            except Exception as e:
+                last_err = str(e)
+            if attempt == 0:
+                time.sleep(0.5)
         return (False, last_err)
 
     if not u or not t:
-        return (False, "WHATSAPP_NOT_CONFIGURED")
+        return (False, "NO_WA_CREDENTIALS")
 
     hdr = dict()
     hdr["Authorization"] = "Bearer " + str(t)
     hdr["Content-Type"] = "application/json"
     pld = dict(to=recipient, body=text_body)
-    last_err = ""
-    for attempt in range(3):
-        try:
-            r = requests.post(u, json=pld, headers=hdr, timeout=12)
-            if r.status_code in [200, 201]:
-                return (True, r.text)
-            last_err = r.text
-        except Exception as e:
-            last_err = str(e)
-        if attempt < 2:
-            time.sleep(0.8)
-    return (False, last_err)
+    try:
+        r = requests.post(u, json=pld, headers=hdr, timeout=10)
+        return (r.status_code in [200, 201], r.text)
+    except Exception as e:
+        return (False, str(e))
 
 def dispatch_order(info):
     oid = info["oid"]
@@ -677,11 +683,10 @@ def dispatch_order(info):
     cp.append("Thank you for shopping with Pakadarpana!")
     cust_msg = NL.join(cp)
 
-    try:
-        dg = "918618628460@c.us"
-        grp = st.secrets.get("OWNER_WHATSAPP_GROUP_ID", dg)
-    except Exception:
-        grp = "918618628460@c.us"
+    dg = "918618628460@c.us"
+    grp = _sec("OWNER_WHATSAPP_GROUP_ID", dg)
+    if not grp:
+        grp = dg
 
     op = []
     op.append("*PAKADARPANA - NEW ORDER DISPATCH*")
@@ -1104,7 +1109,7 @@ elif SS.active_tab == "📦 Orders":
                     SS.customer_name = name_in.strip()
                     om = "Pakadarpana Verification PIN: *" + pc + "*"
                     with st.spinner("Sending 4-Digit PIN to your WhatsApp..."):
-                        ok, _ = send_whatsapp_text(dgts, om)
+                        ok, mode = send_whatsapp_text(dgts, om)
                     if ok:
                         SS.generated_pin = pc
                         st.success(
@@ -1115,10 +1120,11 @@ elif SS.active_tab == "📦 Orders":
                     else:
                         SS.generated_pin = None
                         st.error(
-                            "⚠️ Unable to send PIN to WhatsApp right now. "
-                            "Please check your 10-digit WhatsApp number and "
-                            "click 'Send 4-Digit PIN' again (or contact "
-                            "9880809800 / 9019687566 for help)."
+                            "⚠️ Unable to send PIN to WhatsApp right now ("
+                            + str(mode)[:60]
+                            + "). Please check your 10-digit WhatsApp number "
+                            "and click 'Send 4-Digit PIN' again, or contact "
+                            "8618628460 / 9019687566 for help."
                         )
 
             if SS.generated_pin:
