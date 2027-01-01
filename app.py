@@ -47,7 +47,11 @@ def render_brand_header(adm_usr):
         "#MainMenu" + LB + "display:none !important;visibility:hidden !important;" + RB,
         "header" + LB + "display:none !important;visibility:hidden !important;" + RB,
         "footer" + LB + "display:none !important;visibility:hidden !important;" + RB,
-        ".block-container" + LB + "padding-top:1.2rem !important;" + RB,
+        ".block-container" + LB + "padding-top:0.6rem !important;padding-bottom:1rem !important;" + RB,
+        "[data-testid='stVerticalBlock']" + LB + "gap:0.45rem !important;" + RB,
+        "[data-testid='stRadio']" + LB + "margin-top:0px !important;margin-bottom:0px !important;padding-top:0px !important;padding-bottom:0px !important;" + RB,
+        "div[role='radiogroup']" + LB + "padding-top:2px !important;padding-bottom:2px !important;margin:0px !important;" + RB,
+        "hr" + LB + "margin-top:0.35rem !important;margin-bottom:0.35rem !important;" + RB,
         "@keyframes pkd_sway" + LB,
         "0%,100%" + LB + "transform:rotate(-4deg) scale(1);" + RB,
         "50%" + LB + "transform:rotate(5deg) scale(1.04);" + RB,
@@ -71,7 +75,7 @@ def render_brand_header(adm_usr):
         RB,
         ".pkd-banner" + LB,
         "background:linear-gradient(135deg,#1b3b22 0%,#2d5a36 55%,#3e2723 100%);",
-        "border-radius:14px;padding:16px 22px;margin-bottom:10px;",
+        "border-radius:14px;padding:14px 22px;margin-bottom:2px;",
         "box-shadow:0 6px 18px rgba(27,59,34,0.22);",
         "border:1px solid rgba(212,175,55,0.45);",
         "position:relative;overflow:hidden;",
@@ -110,7 +114,7 @@ def render_brand_header(adm_usr):
         "font-variant-ligatures:none;",
         RB,
         ".pkd-sub-txt" + LB,
-        "color:#e8f5e9;font-size:13.5px;margin-top:6px;font-weight:400;",
+        "color:#e8f5e9;font-size:13.5px;margin-top:4px;font-weight:400;",
         "letter-spacing:0.35px;opacity:0.95;",
         RB,
         "</style>",
@@ -959,7 +963,10 @@ if sel_t != SS.active_tab:
     SS.active_tab = sel_t
     st.rerun()
 
-st.divider()
+st.markdown(
+    "<div style='border-top:1px solid #e0d6cc;margin:2px 0 4px 0;'></div>",
+    unsafe_allow_html=True,
+)
 
 if SS.active_tab == "🛍️ Products":
     st.image(I_HERO, use_container_width=True)
