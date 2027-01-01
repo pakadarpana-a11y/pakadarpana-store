@@ -596,7 +596,7 @@ def send_customer_sms(recipient, text_body):
     if len(dgts) == 10:
         dgts = "91" + dgts
     phone_e164 = "+" + dgts
-    clean_sms = str(text_body).replace("*", "").replace("_", "")
+    clean_sms = str(text_body)
 
     sg_u, sg_p = _get_sms_gate_creds()
     sg_url = _sec(
@@ -629,7 +629,6 @@ def send_customer_sms(recipient, text_body):
             if attempt == 0:
                 time.sleep(0.5)
 
-    # Optional fallback if TEXTBEE_API_KEY is ever configured in st.secrets
     tb_key = _sec("TEXTBEE_API_KEY", "")
     tb_dev = _sec("TEXTBEE_DEVICE_ID", "")
     if tb_key and tb_dev:
@@ -726,6 +725,8 @@ def dispatch_order(info):
     d_mode = info.get("deliv_mode", "Post / Courier")
     NL = chr(10)
     SEP = "--------------------------------"
+    SMS_EQ = "======================"
+    SMS_LN = "----------------------"
     ts = now_ist().strftime("%d %b %Y, %I:%M %p IST")
     one_addr = " ".join(str(ca).splitlines()).strip()
     is_post = ("post" in d_mode.lower()) or ("ship" in d_mode.lower())
@@ -741,21 +742,33 @@ def dispatch_order(info):
     items_block = NL.join(inv_items)
     tot_s = "Rs. " + str(int(round(tot)))
 
-    # Customer SMS Invoice (Clean, readable SMS layout)
+    # Customer SMS Invoice (Structured & aligned like WhatsApp invoice)
     cp = []
-    cp.append("PAKADARPANA ORDER INVOICE")
-    cp.append("Order #" + str(oid) + " (" + str(ts) + ")")
-    cp.append("Customer: " + str(cn) + " (+" + str(cp_num) + ")")
-    cp.append("Mode: " + str(d_mode))
-    cp.append("Items:")
+    cp.append("PAKADARPANA")
+    cp.append("Chikmagalur Estate Coffee & Spices")
+    cp.append(SMS_EQ)
+    cp.append("ORDER INVOICE")
+    cp.append("Invoice No : #" + str(oid))
+    cp.append("Date       : " + str(ts))
+    cp.append("Customer   : " + str(cn))
+    cp.append("Mobile     : +" + str(cp_num))
+    cp.append("Mode       : " + str(d_mode))
+    cp.append(SMS_LN)
+    cp.append("ITEMS ORDERED:")
     cp.append(items_block)
-    cp.append("PRODUCT TOTAL: " + tot_s)
+    cp.append(SMS_LN)
+    cp.append("PRODUCT TOTAL : " + tot_s)
     if is_post:
         cp.append(
-            "Note: Nominal shipment charge extra (notified after India Post booking)."
+            "(Note: Nominal shipment charge will be extra and notified "
+            "after booking via India Post.)"
         )
-    cp.append("Delivery: " + full_addr)
+    cp.append(SMS_LN)
+    cp.append("DELIVERY DETAILS:")
+    cp.append(full_addr)
+    cp.append(SMS_EQ)
     cp.append("Thank you for shopping with Pakadarpana!")
+    cp.append("Help: 8618628460 / 9019687566")
     cust_msg = NL.join(cp)
 
     # Owner WhatsApp Group Notification (Rich WhatsApp layout via Green API)
@@ -1165,7 +1178,13 @@ elif SS.active_tab == "📦 Orders":
                     pc = str(random.randint(1000, 9999))
                     SS.pending_phone = dgts
                     SS.customer_name = name_in.strip()
-                    om = "Pakadarpana Verification PIN: " + pc
+                    om = (
+                        "PAKADARPANA\n"
+                        "----------------------\n"
+                        "Verification PIN: " + pc + "\n"
+                        "----------------------\n"
+                        "Enter this 4-digit PIN on the portal to proceed."
+                    )
                     with st.spinner("Sending 4-Digit PIN via SMS..."):
                         ok, mode = send_customer_sms(dgts, om)
                     if ok:
