@@ -12,11 +12,12 @@ from datetime import datetime, timezone, timedelta
 
 st.set_page_config(page_title="Pakadarpana")
 SS = st.session_state
-
 IST = timezone(timedelta(hours=5, minutes=30))
+
 
 def now_ist():
     return datetime.now(IST)
+
 
 def render_brand_header(adm_usr):
     LB = chr(123)
@@ -96,12 +97,14 @@ def render_brand_header(adm_usr):
     ]
     st.markdown("".join(parts), unsafe_allow_html=True)
 
+
 SHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
 FARM_FOLDER_ID = "1N10NLwa0ho2EIGjCOq8MmBn-YN-vLpXZ"
 PROD_FOLDER_ID = "15_x7mZ0UMVny0TDjivHSLUajeiZ4w-_a"
 ADMINS = ["MRM", "HNR", "SRS", "ABS"]
 ADM_SALT = "pkd_salt_2026_"
 ADM_HASH = "5f3594c833120fef616e7b311a3901cdc15a6601b235e63a1125f5e25d9a6829"
+
 
 def _sec(key_name, default_val=""):
     try:
@@ -116,6 +119,7 @@ def _sec(key_name, default_val=""):
     except Exception:
         return default_val
 
+
 def verify_admin_pwd(raw_pwd):
     sec_p = _sec("ADMIN_PASSWORD", "")
     if sec_p and raw_pwd == sec_p:
@@ -124,10 +128,12 @@ def verify_admin_pwd(raw_pwd):
     digest = hashlib.sha256(salted).hexdigest()
     return digest == ADM_HASH
 
+
 if "img_ver" not in SS:
     SS.img_ver = now_ist().strftime("%H%M%S")
 
 CDN = "https://lh3.googleusercontent.com/d/"
+
 
 def scan_gdrive_folder(folder_id):
     hdr = dict()
@@ -140,7 +146,6 @@ def scan_gdrive_folder(folder_id):
     u_pub = "https://drive.google.com/drive/folders/" + folder_id
     items = []
     seen = []
-
     for u in [u_emb, u_pub]:
         try:
             r = requests.get(u, headers=hdr, timeout=10)
@@ -185,7 +190,6 @@ def scan_gdrive_folder(folder_id):
             pass
         if items:
             break
-
     if not items:
         try:
             w_url = _sec("GSHEET_WEBHOOK_URL", "")
@@ -205,6 +209,7 @@ def scan_gdrive_folder(folder_id):
             pass
     return items
 
+
 @st.cache_data(ttl=60)
 def fetch_prod_images(ver_tag):
     img_map = dict()
@@ -214,7 +219,6 @@ def fetch_prod_images(ver_tag):
     img_map["CINN"] = "1vw3mJhK5JhJFkGBnABCA1RyZ-yd9FbDo"
     img_map["CLOV"] = "1KW8s_0GVe2ARpLQJYWGvL8nLkyLbhNrd"
     img_map["COFF"] = "13MRt6n4w5vfF2H9PDTcYQu3ZPdsInl53"
-
     f_list = scan_gdrive_folder(PROD_FOLDER_ID)
     for item in f_list:
         fid = item["id"]
@@ -231,7 +235,6 @@ def fetch_prod_images(ver_tag):
             img_map["CLOV"] = fid
         elif "coffee" in tnm or "kaapi" in tnm:
             img_map["COFF"] = fid
-
     sfx = "?v=" + str(ver_tag)
     out = dict()
     out["HERO"] = CDN + img_map["HERO"] + "=w1200" + sfx
@@ -242,6 +245,7 @@ def fetch_prod_images(ver_tag):
     out["COFF"] = CDN + img_map["COFF"] + "=w800" + sfx
     return out
 
+
 P_IMGS = fetch_prod_images(SS.img_ver)
 I_HERO = P_IMGS["HERO"]
 I_CARD = P_IMGS["CARD"]
@@ -249,6 +253,7 @@ I_PEPP = P_IMGS["PEPP"]
 I_CINN = P_IMGS["CINN"]
 I_CLOV = P_IMGS["CLOV"]
 I_COFF = P_IMGS["COFF"]
+
 
 @st.cache_data(ttl=60)
 def fetch_farm_gallery(ver_tag):
@@ -261,6 +266,7 @@ def fetch_farm_gallery(ver_tag):
             out.append(u_img)
     return out
 
+
 def mk_opt(oid, label, weight_g, price):
     o = dict()
     o["id"] = oid
@@ -268,6 +274,7 @@ def mk_opt(oid, label, weight_g, price):
     o["weight"] = str(weight_g) + "g"
     o["price"] = float(price)
     return o
+
 
 def to_num(val_str, default_val):
     try:
@@ -277,6 +284,7 @@ def to_num(val_str, default_val):
         return float(clean_s) if clean_s else float(default_val)
     except Exception:
         return float(default_val)
+
 
 def fetch_sheet_grid():
     ts_bust = now_ist().strftime("%Y%m%d%H%M%S")
@@ -308,13 +316,12 @@ def fetch_sheet_grid():
         pass
     return []
 
+
 def get_catalog():
     grid = fetch_sheet_grid()
-
     t1_stock = dict()
     t1_pkg = dict()
     t2_rows = []
-
     if grid:
         mode = 0
         for row in grid:
@@ -328,7 +335,6 @@ def get_catalog():
             if "Table 2" in joined:
                 mode = 2
                 continue
-
             non_empty = [c for c in cells if c != ""]
             if not non_empty:
                 continue
@@ -337,15 +343,12 @@ def get_catalog():
                 continue
             if not non_empty:
                 continue
-
             if first_c.isdigit():
                 prod_c = non_empty.pop(0) if non_empty else ""
             else:
                 prod_c = first_c
-
             if prod_c.lower() in ["products", "product", ""]:
                 continue
-
             if mode == 1:
                 avail_c = non_empty.pop(0) if non_empty else ""
                 pkg_c = non_empty.pop(0) if non_empty else "250g"
@@ -362,14 +365,12 @@ def get_catalog():
                 rec["wt"] = int(to_num(wt_c, 250))
                 rec["price"] = to_num(pr_c, 200)
                 t2_rows.append(rec)
-
     if not t1_stock:
         t1_stock["coffee"] = True
         t1_stock["black pepper"] = True
         t1_stock["cardamom"] = True
         t1_stock["cinnamon"] = False
         t1_stock["clove"] = False
-
     if not t2_rows:
         t2_rows.append(dict(name="Coffee 100% Pure", wt=250, price=250.0))
         t2_rows.append(dict(name="Coffee 90% 10% Blend", wt=250, price=200.0))
@@ -377,44 +378,37 @@ def get_catalog():
         t2_rows.append(dict(name="Black Pepper", wt=250, price=300.0))
         t2_rows.append(dict(name="Cardamom", wt=100, price=500.0))
         t2_rows.append(dict(name="Cardamom", wt=50, price=250.0))
-
     meta_list = []
-
     m1 = dict(key="coffee", id="COFFEE", name="Chikmagalur Filter Coffee")
     m1["badge"] = "☕ Shade-Grown Estate Roast"
     m1["tag"] = "South Indian Artisanal Blend"
     m1["desc"] = "Slow-roasted highland beans for rich aroma."
     m1["img"] = I_COFF
     meta_list.append(m1)
-
     m2 = dict(key="black pepper", id="PEPPER", name="Black Pepper")
     m2["badge"] = "🔥 High-Piperine Harvest"
     m2["tag"] = "Sun-Dried Estate Black Gold"
     m2["desc"] = "Vine-ripened and sun-dried for bold heat."
     m2["img"] = I_PEPP
     meta_list.append(m2)
-
     m3 = dict(key="cardamom", id="CARDAMOM", name="Cardamom")
     m3["badge"] = "🏆 8mm+ Bold Export Grade"
     m3["tag"] = "Western Ghats Green Pods"
     m3["desc"] = "Bold green pods bursting with sweet oils."
     m3["img"] = I_CARD
     meta_list.append(m3)
-
     m4 = dict(key="cinnamon", id="CINNAMON", name="Cinnamon")
     m4["badge"] = "🌿 Pure Aromatic Bark"
     m4["tag"] = "Sweet & Fragrant Quills"
     m4["desc"] = "Hand-rolled quills with sweet-spicy aroma."
     m4["img"] = I_CINN
     meta_list.append(m4)
-
     m5 = dict(key="clove", id="CLOVE", name="Hand-Picked Whole Cloves")
     m5["badge"] = "✨ Oil-Rich Whole Buds"
     m5["tag"] = "Hand-Sorted Whole Laung"
     m5["desc"] = "Plump whole clove buds rich in natural oil."
     m5["img"] = I_CLOV
     meta_list.append(m5)
-
     items = []
     for m in meta_list:
         pkey = m["key"]
@@ -425,13 +419,11 @@ def get_catalog():
                 break
         if not in_stk:
             continue
-
         matched_t2 = []
         for r2 in t2_rows:
             r2n = r2["name"].lower()
             if pkey in r2n or (pkey == "clove" and "clove" in r2n):
                 matched_t2.append(r2)
-
         opts = []
         idx_o = 1
         for r2 in matched_t2:
@@ -447,12 +439,10 @@ def get_catalog():
             else:
                 lbl = raw_nm
             opts.append(mk_opt(oid, lbl, wt_i, pr_f))
-
         if not opts:
             def_wt = int(to_num(t1_pkg.get(pkey, "100"), 100))
             oid = m["id"] + "_1"
             opts.append(mk_opt(oid, m["name"], def_wt, 200.0))
-
         c_item = dict()
         c_item["id"] = m["id"]
         c_item["name"] = m["name"]
@@ -467,8 +457,8 @@ def get_catalog():
             c_item["sel_title"] = "Select Pack Size"
         c_item["options"] = opts
         items.append(c_item)
-
     return items
+
 
 def build_sku_map(catalog):
     sku_map = dict()
@@ -487,6 +477,7 @@ def build_sku_map(catalog):
             s["price"] = opt["price"]
             sku_map[opt["id"]] = s
     return sku_map
+
 
 def save_order_to_gsheet(orec):
     w_url = _sec("GSHEET_WEBHOOK_URL", "")
@@ -513,6 +504,7 @@ def save_order_to_gsheet(orec):
     except Exception as e:
         return (False, str(e))
 
+
 def parse_gsheet_row(row):
     rec = dict()
     rec["order_id"] = str(row.get("order_id", ""))
@@ -538,6 +530,7 @@ def parse_gsheet_row(row):
     rec["placed_by"] = p_by if p_by else "Customer"
     return rec
 
+
 def load_all_orders_from_gsheet():
     w_url = _sec("GSHEET_WEBHOOK_URL", "")
     if not w_url:
@@ -555,6 +548,7 @@ def load_all_orders_from_gsheet():
     except Exception:
         return []
 
+
 def load_orders_from_gsheet(phone_str):
     all_o = load_all_orders_from_gsheet()
     out = []
@@ -564,65 +558,143 @@ def load_orders_from_gsheet(phone_str):
             out.append(rec)
     return out
 
-def send_whatsapp_text(recipient, text_body):
-    g_id = _sec("GREEN_ID_INSTANCE", "710722871626")
-    if not g_id:
-        g_id = "710722871626"
-    g_tk = _sec("GREEN_API_TOKEN", "")
-    u = _sec("WHATSAPP_API_URL", "")
-    t = _sec("WHATSAPP_API_TOKEN", "")
 
-    if not g_tk and t and (not u or "greenapi.com" in u):
-        g_tk = t
-
-    chat_id = str(recipient).strip()
-    if "@" not in chat_id:
-        chat_id = chat_id + "@c.us"
-
-    if g_tk:
-        g_base = "https://7107.api.greenapi.com/waInstance"
-        g_url = g_base + str(g_id) + "/sendMessage/" + str(g_tk)
-        pld = dict(chatId=chat_id, message=text_body)
-        last_err = ""
-        for attempt in range(2):
-            try:
-                r = requests.post(g_url, json=pld, timeout=10)
-                if r.status_code in [200, 201] and "idMessage" in r.text:
-                    return (True, r.text)
-                last_err = r.text
-            except Exception as e:
-                last_err = str(e)
-            if attempt == 0:
-                time.sleep(0.5)
-        return (False, last_err)
-
-    if u and "greenapi.com" in u:
-        pld = dict(chatId=chat_id, message=text_body)
-        last_err = ""
-        for attempt in range(2):
-            try:
-                r = requests.post(u, json=pld, timeout=10)
-                if r.status_code in [200, 201] and "idMessage" in r.text:
-                    return (True, r.text)
-                last_err = r.text
-            except Exception as e:
-                last_err = str(e)
-            if attempt == 0:
-                time.sleep(0.5)
-        return (False, last_err)
-
-    if not u or not t:
-        return (False, "NO_WA_CREDENTIALS")
-
-    hdr = dict()
-    hdr["Authorization"] = "Bearer " + str(t)
-    hdr["Content-Type"] = "application/json"
-    pld = dict(to=recipient, body=text_body)
+def _get_wappfly_tokens():
+    tokens = []
+    candidate_keys = [
+        "WAPPFLY_TOKEN_1",
+        "WAPPFLY_TOKEN_2",
+        "WAPPFLY_TOKEN_3",
+        "WAPPFLY_TOKEN_4",
+        "WAPPFLY_API_TOKEN_1",
+        "WAPPFLY_API_TOKEN_2",
+        "WAPPFLY_INSTANCE_TOKEN_1",
+        "WAPPFLY_INSTANCE_TOKEN_2",
+        "WAPPFLY_TOKEN",
+        "WAPPFLY_API_TOKEN",
+        "WAPPFLY_API_KEY",
+        "WAPPFLY_KEY_1",
+        "WAPPFLY_KEY_2",
+    ]
+    for k in candidate_keys:
+        v = _sec(k, "")
+        if v and v not in tokens:
+            tokens.append(v)
+    csv_v = _sec("WAPPFLY_TOKENS", "")
+    if csv_v:
+        for p in csv_v.split(","):
+            pc = p.strip()
+            if pc and pc not in tokens:
+                tokens.append(pc)
     try:
-        r = requests.post(u, json=pld, headers=hdr, timeout=10)
-        return (r.status_code in [200, 201], r.text)
-    except Exception as e:
-        return (False, str(e))
+        for sk in st.secrets:
+            sk_up = str(sk).upper()
+            if "WAPPFLY" in sk_up and "URL" not in sk_up:
+                sv = _sec(sk, "")
+                if sv and sv not in tokens:
+                    tokens.append(sv)
+    except Exception:
+        pass
+    return tokens
+
+
+def send_whatsapp_text(recipient, text_body, is_owner=None):
+    raw_rec = str(recipient).strip()
+    dg = "918618628460@c.us"
+    grp = _sec("OWNER_WHATSAPP_GROUP_ID", dg) or dg
+    if is_owner is None:
+        is_owner = (
+            raw_rec == grp
+            or raw_rec == dg
+            or raw_rec.endswith("@g.us")
+            or raw_rec == "918618628460"
+        )
+
+    # 1. OWNER NOTIFICATION -> STRICTLY USE GREEN API
+    if is_owner:
+        g_id = _sec("GREEN_ID_INSTANCE", "710722871626") or "710722871626"
+        g_tk = _sec("GREEN_API_TOKEN", "")
+        u = _sec("WHATSAPP_API_URL", "")
+        t = _sec("WHATSAPP_API_TOKEN", "")
+        if not g_tk and t and (not u or "greenapi.com" in u):
+            g_tk = t
+        chat_id = raw_rec
+        if "@" not in chat_id:
+            chat_id = chat_id + "@c.us"
+        if g_tk:
+            g_base = "https://7107.api.greenapi.com/waInstance"
+            g_url = g_base + str(g_id) + "/sendMessage/" + str(g_tk)
+            pld = dict(chatId=chat_id, message=text_body)
+            last_err = ""
+            for attempt in range(2):
+                try:
+                    r = requests.post(g_url, json=pld, timeout=10)
+                    if r.status_code in [200, 201] and "idMessage" in r.text:
+                        return (True, r.text)
+                    last_err = r.text
+                except Exception as e:
+                    last_err = str(e)
+                if attempt == 0:
+                    time.sleep(0.5)
+            return (False, last_err)
+        if u and "greenapi.com" in u:
+            pld = dict(chatId=chat_id, message=text_body)
+            last_err = ""
+            for attempt in range(2):
+                try:
+                    r = requests.post(u, json=pld, timeout=10)
+                    if r.status_code in [200, 201] and "idMessage" in r.text:
+                        return (True, r.text)
+                    last_err = r.text
+                except Exception as e:
+                    last_err = str(e)
+                if attempt == 0:
+                    time.sleep(0.5)
+            return (False, last_err)
+        return (False, "NO_GREEN_API_CREDENTIALS")
+
+    # 2. CUSTOMER OTP & ORDER NOTIFICATION -> STRICTLY USE WAPPFLY ONLY (AUTO-FAILOVER ACCT 1 -> ACCT 2)
+    wf_tokens = _get_wappfly_tokens()
+    if not wf_tokens:
+        return (False, "NO_WAPPFLY_TOKENS_IN_SECRETS")
+
+    if "@" not in raw_rec:
+        dgts = "".join(ch for ch in raw_rec if ch.isdigit())
+        if len(dgts) == 10:
+            dgts = "91" + dgts
+        wf_jid = dgts + "@s.whatsapp.net"
+    elif raw_rec.endswith("@c.us"):
+        wf_jid = raw_rec.replace("@c.us", "@s.whatsapp.net")
+    else:
+        wf_jid = raw_rec
+
+    wf_url = _sec("WAPPFLY_API_URL", "https://wappfly.com/api/messages/send")
+    if not wf_url:
+        wf_url = "https://wappfly.com/api/messages/send"
+
+    last_wf_err = ""
+    for idx, wf_tk in enumerate(wf_tokens):
+        hdr = dict()
+        hdr["X-API-Token"] = wf_tk
+        hdr["Content-Type"] = "application/json"
+        pld = dict(to=wf_jid, text=text_body)
+        try:
+            r = requests.post(wf_url, json=pld, headers=hdr, timeout=12)
+            if r.status_code in [200, 201, 202]:
+                return (True, "WAPPFLY_INSTANCE_" + str(idx + 1))
+            last_wf_err = (
+                "WF_"
+                + str(idx + 1)
+                + "_HTTP_"
+                + str(r.status_code)
+                + ":"
+                + r.text
+            )
+        except Exception as e:
+            last_wf_err = "WF_" + str(idx + 1) + "_ERR:" + str(e)
+
+    return (False, last_wf_err)
+
 
 def dispatch_order(info):
     oid = info["oid"]
@@ -636,7 +708,6 @@ def dispatch_order(info):
     is_adm = info.get("is_admin", False)
     p_by = info.get("placed_by", "Customer")
     d_mode = info.get("deliv_mode", "Post / Courier")
-
     NL = chr(10)
     SEP = "--------------------------------"
     ts = now_ist().strftime("%d %b %Y, %I:%M %p IST")
@@ -646,16 +717,13 @@ def dispatch_order(info):
         full_addr = d_mode
     else:
         full_addr = one_addr + " - PIN: " + str(cpin)
-
     inv_items = []
     idx_n = 1
     for l in lines:
         inv_items.append(str(idx_n) + ". " + l)
         idx_n = idx_n + 1
     items_block = NL.join(inv_items)
-
     tot_s = "Rs. " + str(int(round(tot)))
-
     cp = []
     cp.append("*PAKADARPANA*")
     cp.append("_Chikmagalur Estate Coffee & Spices_")
@@ -682,12 +750,10 @@ def dispatch_order(info):
     cp.append(SEP)
     cp.append("Thank you for shopping with Pakadarpana!")
     cust_msg = NL.join(cp)
-
     dg = "918618628460@c.us"
     grp = _sec("OWNER_WHATSAPP_GROUP_ID", dg)
     if not grp:
         grp = dg
-
     op = []
     op.append("*PAKADARPANA - NEW ORDER DISPATCH*")
     op.append(SEP)
@@ -711,17 +777,16 @@ def dispatch_order(info):
     op.append("*SHIP / DELIVER TO*")
     op.append(full_addr)
     owner_msg = NL.join(op)
-
     if is_adm:
-        ok2, _ = send_whatsapp_text(grp, owner_msg)
+        ok2, _ = send_whatsapp_text(grp, owner_msg, is_owner=True)
         return True, ok2, cust_msg, owner_msg
-
     with ThreadPoolExecutor(max_workers=2) as ex:
-        f1 = ex.submit(send_whatsapp_text, cp_num, cust_msg)
-        f2 = ex.submit(send_whatsapp_text, grp, owner_msg)
+        f1 = ex.submit(send_whatsapp_text, cp_num, cust_msg, False)
+        f2 = ex.submit(send_whatsapp_text, grp, owner_msg, True)
         ok1, _ = f1.result()
         ok2, _ = f2.result()
     return ok1, ok2, cust_msg, owner_msg
+
 
 if "cart" not in SS:
     SS.cart = dict()
@@ -804,7 +869,6 @@ if SS.active_tab == "🛍️ Products":
         SS.img_ver = now_ist().strftime("%H%M%S")
         st.rerun()
     st.caption("Showing live in-stock harvest & pricing from our estate catalog.")
-
     for prod in PRODUCTS:
         with st.container(border=True):
             st.caption(prod["badge"])
@@ -817,7 +881,6 @@ if SS.active_tab == "🛍️ Products":
                 st.markdown("#### " + prod["name"])
                 st.caption(prod["tag"])
                 st.write(prod["desc"])
-
                 opts = prod["options"]
                 if prod["has_selector"]:
                     lbls = [o["label"] for o in opts]
@@ -848,14 +911,12 @@ if SS.active_tab == "🛍️ Products":
                     for o in opts:
                         if s_opt is None:
                             s_opt = o
-
                 sid = s_opt["id"]
                 cq = int(SS.cart.get(sid, 0))
                 ps = str(int(s_opt["price"]))
                 ws = s_opt["weight"]
                 pr_line = "**Rs." + ps + "** / " + ws
                 st.markdown(pr_line)
-
                 if prod["has_selector"]:
                     ql = "Qty (" + s_opt["label"] + ")"
                 else:
@@ -866,7 +927,6 @@ if SS.active_tab == "🛍️ Products":
                     SS.cart[sid] = qv
                 elif sid in SS.cart:
                     del SS.cart[sid]
-
     tot_i = 0
     r_sub = 0.0
     for i, q in list(SS.cart.items()):
@@ -875,7 +935,6 @@ if SS.active_tab == "🛍️ Products":
             r_sub = r_sub + (SKU_MAP[i]["price"] * q)
         else:
             del SS.cart[i]
-
     st.divider()
     if tot_i > 0:
         SS.last_confirmed_id = ""
@@ -893,7 +952,6 @@ elif SS.active_tab == "📦 Orders":
     if SS.admin_user:
         adm_id = SS.admin_user
         st.subheader("🛡️ Admin Order Desk — " + adm_id)
-
         if not SS.cart:
             if SS.last_confirmed_id:
                 if SS.show_balloons:
@@ -933,7 +991,6 @@ elif SS.active_tab == "📦 Orders":
                 SS.adm_deliv_mode = sel_m
                 if sel_m == "Shipment":
                     st.info("📦 Note: Shipment charge will be additional.")
-
                 c_cols = list(st.columns(2))
                 cc_left = c_cols.pop(0)
                 cc_right = c_cols.pop(0)
@@ -947,7 +1004,6 @@ elif SS.active_tab == "📦 Orders":
                         "Customer 10-Digit Mobile *",
                         value=SS.adm_cust_phone,
                     )
-
                 in_ca = SS.adm_cust_addr
                 in_pin = SS.adm_cust_pin
                 if sel_m == "Shipment":
@@ -965,7 +1021,6 @@ elif SS.active_tab == "📦 Orders":
                             value=SS.adm_cust_pin,
                             max_chars=6,
                         )
-
                 b_cols = list(st.columns(2))
                 bl = b_cols.pop(0)
                 br = b_cols.pop(0)
@@ -1001,14 +1056,12 @@ elif SS.active_tab == "📦 Orders":
             v_p = SS.adm_cust_phone
             c_addr = SS.adm_cust_addr
             c_pin = SS.adm_cust_pin
-
             p_sub = 0.0
             sh_c = 0.0
             i_lines = []
             tbl_rows = []
             tbl_rows.append("| Item | Qty | Price | Total |")
             tbl_rows.append("|:---|:---|:---|:---|")
-
             for pid, qty in SS.cart.items():
                 if pid in SKU_MAP:
                     pr = SKU_MAP[pid]
@@ -1022,11 +1075,9 @@ elif SS.active_tab == "📦 Orders":
                     c1_s = "| " + lp1 + " | " + str(qty)
                     c2_s = " | Rs." + up + " | **Rs." + lcs + "** |"
                     tbl_rows.append(c1_s + c2_s)
-
             g_tot = p_sub
             gts = str(int(round(g_tot)))
             tbl_rows.append("| **GRAND TOTAL** | | | **Rs." + gts + "** |")
-
             with st.container(border=True):
                 st.markdown("**📦 Order Summary (Admin: " + adm_id + ")**")
                 info_line = "👤 **Customer:** " + v_n + " (+" + v_p + ") • **Mode:** " + d_mode
@@ -1039,14 +1090,12 @@ elif SS.active_tab == "📦 Orders":
                         "📮 **Note:** Nominal shipment charge will be extra "
                         "and will be notified after it is booked via India Post."
                     )
-
                 a_c = list(st.columns(2))
                 ac_left = a_c.pop(0)
                 ac_right = a_c.pop(0)
                 if ac_left.button("⬅️ Edit Customer Details"):
                     SS.adm_step_confirmed = False
                     st.rerun()
-
                 if ac_right.button("✅ Place Admin Order", type="primary"):
                     oid = now_ist().strftime("PKD%m%d%H%M%S")
                     p_by_tag = "Admin (" + adm_id + ")"
@@ -1088,7 +1137,6 @@ elif SS.active_tab == "📦 Orders":
                     SS.adm_step_confirmed = False
                     SS.show_balloons = True
                     st.rerun()
-
     elif not SS.auth_verified:
         st.subheader("🔐 Verify Your WhatsApp Number")
         st.write("Verify your mobile number with a 4-digit PIN.")
@@ -1109,7 +1157,7 @@ elif SS.active_tab == "📦 Orders":
                     SS.customer_name = name_in.strip()
                     om = "Pakadarpana Verification PIN: *" + pc + "*"
                     with st.spinner("Sending 4-Digit PIN to your WhatsApp..."):
-                        ok, mode = send_whatsapp_text(dgts, om)
+                        ok, mode = send_whatsapp_text(dgts, om, is_owner=False)
                     if ok:
                         SS.generated_pin = pc
                         st.success(
@@ -1126,7 +1174,6 @@ elif SS.active_tab == "📦 Orders":
                             "and click 'Send 4-Digit PIN' again, or contact "
                             "8618628460 / 9019687566 for help."
                         )
-
             if SS.generated_pin:
                 st.divider()
                 ep = st.text_input("Enter 4-Digit PIN", max_chars=4)
@@ -1154,7 +1201,6 @@ elif SS.active_tab == "📦 Orders":
             SS.auth_verified = False
             SS.generated_pin = None
             st.rerun()
-
         if not SS.cart:
             if SS.last_confirmed_id:
                 if SS.show_balloons:
@@ -1191,7 +1237,6 @@ elif SS.active_tab == "📦 Orders":
                     horizontal=True,
                 )
                 SS.cust_deliv_mode = sel_cm
-
                 d_addr = SS.saved_addr
                 d_pin = SS.saved_pin
                 if sel_cm == "Post / Courier":
@@ -1215,7 +1260,6 @@ elif SS.active_tab == "📦 Orders":
                         "🏡 Self Pickup selected — click below to review "
                         "your Order Summary before placing the order."
                     )
-
                 b_c = list(st.columns(2))
                 b_l = b_c.pop(0)
                 b_r = b_c.pop(0)
@@ -1249,13 +1293,11 @@ elif SS.active_tab == "📦 Orders":
             sel_cm = SS.cust_deliv_mode
             clean_addr = SS.saved_addr
             clean_pin = SS.saved_pin
-
             p_sub = 0.0
             i_lines = []
             tbl_rows = []
             tbl_rows.append("| Item | Qty | Price | Total |")
             tbl_rows.append("|:---|:---|:---|:---|")
-
             for pid, qty in SS.cart.items():
                 if pid in SKU_MAP:
                     pr = SKU_MAP[pid]
@@ -1269,11 +1311,9 @@ elif SS.active_tab == "📦 Orders":
                     c1_s = "| " + lp1 + " | " + str(qty)
                     c2_s = " | Rs." + up + " | **Rs." + lcs + "** |"
                     tbl_rows.append(c1_s + c2_s)
-
             g_tot = p_sub
             gts = str(int(round(g_tot)))
             tbl_rows.append("| **GRAND TOTAL** | | | **Rs." + gts + "** |")
-
             with st.container(border=True):
                 st.markdown("**📦 Order Summary**")
                 st.caption(
@@ -1290,14 +1330,12 @@ elif SS.active_tab == "📦 Orders":
                         "📮 **Note:** Nominal shipment charge will be extra "
                         "and will be notified after it is booked via India Post."
                     )
-
                 a_c = list(st.columns(2))
                 ac_left = a_c.pop(0)
                 ac_right = a_c.pop(0)
                 if ac_left.button("⬅️ Edit Delivery Mode / Address"):
                     SS.cust_step_confirmed = False
                     st.rerun()
-
                 if ac_right.button("✅ Place Order", type="primary"):
                     oid = now_ist().strftime("PKD%m%d%H%M%S")
                     inf = dict(oid=oid, cname=v_n, cphone=v_p)
@@ -1343,7 +1381,6 @@ elif SS.active_tab == "🌿 About Us":
         "A story of passion, scientific cultivation, and uncompromised purity "
         "in the heart of the Western Ghats."
     )
-
     with st.container(border=True):
         top_ab = list(st.columns(2))
         tab_l = top_ab.pop(0)
@@ -1370,7 +1407,6 @@ elif SS.active_tab == "🌿 About Us":
                 "kitchen is the exact same harvest delivered to your kitchen "
                 "— pure and farm-fresh.*"
             )
-
     with st.container(border=True):
         st.markdown("#### 🏆 Our Signature Estate Harvests & Nature Stay")
         h_cols = list(st.columns(3))
@@ -1407,21 +1443,17 @@ elif SS.active_tab == "🌿 About Us":
             "🏡 **Coming Soon — The Pakadarpana Nature Stay:** An immersive "
             "farm stay right inside our Chikmagalur estate, operational soon!"
         )
-
     farm_imgs = list(fetch_farm_gallery(SS.img_ver))
     if not farm_imgs:
         farm_imgs = [I_HERO, I_COFF, I_CARD, I_PEPP]
-
     st.markdown("#### 📸 Estate & Farm Photo Gallery")
     st.caption(
         "Click any thumbnail cell below to view or use ⬅️ Prev / Next ➡️ "
         "to browse our Chikmagalur farm."
     )
-
     total_g = len(farm_imgs)
     if SS.gal_idx >= total_g or SS.gal_idx < 0:
         SS.gal_idx = 0
-
     with st.container(border=True):
         t_idx = 0
         while t_idx < total_g:
@@ -1453,7 +1485,6 @@ elif SS.active_tab == "🌿 About Us":
                         st.rerun()
                 t_idx = t_idx + 1
                 c_step = c_step + 1
-
         st.divider()
         nav_c = list(st.columns(3))
         nl = nav_c.pop(0)
@@ -1468,7 +1499,6 @@ elif SS.active_tab == "🌿 About Us":
         if nr.button("Next Photo ➡️"):
             SS.gal_idx = (SS.gal_idx + 1) % total_g
             st.rerun()
-
         active_img = None
         k_a = 0
         for u_item in farm_imgs:
@@ -1487,7 +1517,6 @@ elif SS.active_tab == "🔄 History":
             for co in cloud_all:
                 if co["order_id"] not in existing_ids:
                     SS.order_history.append(co)
-
         f_opts = [
             "My Admin Orders (" + SS.admin_user + ")",
             "All Admins",
@@ -1498,7 +1527,6 @@ elif SS.active_tab == "🔄 History":
             "Customer Orders",
         ]
         sel_f = st.selectbox("Filter Orders By", f_opts)
-
         my_o = []
         for o in SS.order_history:
             p_by = str(o.get("placed_by", "Customer"))
@@ -1514,7 +1542,6 @@ elif SS.active_tab == "🔄 History":
             else:
                 if sel_f in p_by:
                     my_o.append(o)
-
         if not my_o:
             st.info("No matching past orders found.")
         else:
@@ -1553,7 +1580,6 @@ elif SS.active_tab == "🔄 History":
                             SS["qty_" + pid] = qv
                         SS.active_tab = "🛍️ Products"
                         st.rerun()
-
     elif not SS.auth_verified:
         st.info("Verify phone in Orders tab to view history.")
     else:
