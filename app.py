@@ -10,7 +10,11 @@ import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 
-st.set_page_config(page_title="Pakadarpana")
+st.set_page_config(
+    page_title="Pakadarpana",
+    layout="centered",
+    initial_sidebar_state="collapsed",
+)
 SS = st.session_state
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -30,17 +34,20 @@ def render_brand_header(adm_usr):
             "border:1px solid #a5d6a7;'>🛡️ Admin: " + str(adm_usr) + "</div>"
         )
     parts = [
+        "<link href='https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Playfair+Display:wght@600;700&display=swap' rel='stylesheet'>",
         "<style>",
-        "@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:wght@600;700&display=swap');",
-        "[data-testid='stToolbar']" + LB + "display:none !important;visibility:hidden !important;" + RB,
-        "[data-testid='stHeader']" + LB + "display:none !important;visibility:hidden !important;" + RB,
+        "[data-testid='stToolbar']" + LB + "display:none !important;visibility:hidden !important;height:0 !important;" + RB,
+        "[data-testid='stToolbarActions']" + LB + "display:none !important;visibility:hidden !important;" + RB,
+        "[data-testid='stHeader']" + LB + "display:none !important;visibility:hidden !important;height:0 !important;" + RB,
         "[data-testid='stDecoration']" + LB + "display:none !important;visibility:hidden !important;" + RB,
         "[data-testid='stStatusWidget']" + LB + "display:none !important;visibility:hidden !important;" + RB,
         "[data-testid='stAppDeployButton']" + LB + "display:none !important;visibility:hidden !important;" + RB,
         ".stAppDeployButton" + LB + "display:none !important;visibility:hidden !important;" + RB,
+        ".stActionButton" + LB + "display:none !important;visibility:hidden !important;" + RB,
         "#MainMenu" + LB + "display:none !important;visibility:hidden !important;" + RB,
         "header" + LB + "display:none !important;visibility:hidden !important;" + RB,
         "footer" + LB + "display:none !important;visibility:hidden !important;" + RB,
+        ".block-container" + LB + "padding-top:1.2rem !important;" + RB,
         "@keyframes pkd_sway" + LB,
         "0%,100%" + LB + "transform:rotate(-4deg) scale(1);" + RB,
         "50%" + LB + "transform:rotate(5deg) scale(1.04);" + RB,
@@ -80,21 +87,21 @@ def render_brand_header(adm_usr):
         "display:flex;align-items:center;gap:12px;",
         RB,
         ".pkd-leaf-svg" + LB,
-        "width:48px;height:48px;flex-shrink:0;",
+        "width:50px;height:50px;flex-shrink:0;",
         "animation:pkd_sway 4.2s ease-in-out infinite;",
         "transform-origin:15% 85%;",
         "filter:drop-shadow(0 3px 5px rgba(0,0,0,0.38));",
         RB,
         ".pkd-spice-svg" + LB,
-        "width:128px;height:44px;flex-shrink:0;",
+        "width:132px;height:44px;flex-shrink:0;",
         "filter:drop-shadow(0 2px 4px rgba(0,0,0,0.3));",
         RB,
         ".pkd-fl-a" + LB + "animation:pkd_float_a 4.6s ease-in-out infinite;transform-origin:center;" + RB,
         ".pkd-fl-b" + LB + "animation:pkd_float_b 5.2s ease-in-out infinite;transform-origin:center;" + RB,
         ".pkd-fl-c" + LB + "animation:pkd_pulse_s 3.8s ease-in-out infinite;transform-origin:center;" + RB,
         ".pkd-title-txt" + LB,
-        "font-family:'Cinzel','Cormorant Garamond','Georgia',serif;",
-        "font-size:32px;font-weight:700;letter-spacing:3.2px;margin:0;",
+        "font-family:'Cinzel','Playfair Display','Georgia',serif !important;",
+        "font-size:32px !important;font-weight:700 !important;letter-spacing:3.2px !important;margin:0 !important;",
         "background:linear-gradient(90deg,#fff8e7,#ffd54f,#a5d6a7,#fff8e7);",
         "background-size:250% auto;",
         "-webkit-background-clip:text;-webkit-text-fill-color:transparent;",
