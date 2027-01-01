@@ -5,6 +5,7 @@ import json
 import csv
 import io
 import re
+import time
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
@@ -94,7 +95,6 @@ def render_brand_header(adm_usr):
         "</div>",
     ]
     st.markdown("".join(parts), unsafe_allow_html=True)
-
 
 SHEET_ID = "1qs0itoGSfRCm1BfOZPk04LJTG35vJeuTuhaoYUY2w9o"
 FARM_FOLDER_ID = "1N10NLwa0ho2EIGjCOq8MmBn-YN-vLpXZ"
@@ -562,10 +562,10 @@ def load_orders_from_gsheet(phone_str):
 
 def send_whatsapp_text(recipient, text_body):
     try:
-        g_id = st.secrets.get("GREEN_ID_INSTANCE", "710722871626")
-        g_tk = st.secrets.get("GREEN_API_TOKEN", "")
-        u = st.secrets.get("WHATSAPP_API_URL", "")
-        t = st.secrets.get("WHATSAPP_API_TOKEN", "")
+        g_id = str(st.secrets.get("GREEN_ID_INSTANCE", "710722871626")).strip()
+        g_tk = str(st.secrets.get("GREEN_API_TOKEN", "")).strip()
+        u = str(st.secrets.get("WHATSAPP_API_URL", "")).strip()
+        t = str(st.secrets.get("WHATSAPP_API_TOKEN", "")).strip()
     except Exception:
         g_id = "710722871626"
         g_tk = ""
@@ -576,38 +576,47 @@ def send_whatsapp_text(recipient, text_body):
     if "@" not in chat_id:
         chat_id = chat_id + "@c.us"
 
+    target_url = ""
     if g_tk:
         g_base = "https://7107.api.greenapi.com/waInstance"
-        g_url = g_base + str(g_id) + "/sendMessage/" + str(g_tk)
-        pld = dict(chatId=chat_id, message=text_body)
-        try:
-            r = requests.post(g_url, json=pld, timeout=10)
-            ok = r.status_code in [200, 201] and "idMessage" in r.text
-            return (ok, r.text)
-        except Exception as e:
-            return (False, str(e))
+        target_url = g_base + str(g_id) + "/sendMessage/" + str(g_tk)
+    elif u and "greenapi.com" in u:
+        target_url = u
 
-    if u and "greenapi.com" in u:
+    if target_url:
         pld = dict(chatId=chat_id, message=text_body)
-        try:
-            r = requests.post(u, json=pld, timeout=10)
-            ok = r.status_code in [200, 201] and "idMessage" in r.text
-            return (ok, r.text)
-        except Exception as e:
-            return (False, str(e))
+        last_err = ""
+        for attempt in range(3):
+            try:
+                r = requests.post(target_url, json=pld, timeout=12)
+                if r.status_code in [200, 201] and "idMessage" in r.text:
+                    return (True, r.text)
+                last_err = r.text
+            except Exception as e:
+                last_err = str(e)
+            if attempt < 2:
+                time.sleep(0.8)
+        return (False, last_err)
 
     if not u or not t:
-        return True, "DEMO_MODE_ACTIVE"
+        return (False, "WHATSAPP_NOT_CONFIGURED")
 
     hdr = dict()
     hdr["Authorization"] = "Bearer " + str(t)
     hdr["Content-Type"] = "application/json"
     pld = dict(to=recipient, body=text_body)
-    try:
-        r = requests.post(u, json=pld, headers=hdr, timeout=10)
-        return (r.status_code in [200, 201], r.text)
-    except Exception as e:
-        return (False, str(e))
+    last_err = ""
+    for attempt in range(3):
+        try:
+            r = requests.post(u, json=pld, headers=hdr, timeout=12)
+            if r.status_code in [200, 201]:
+                return (True, r.text)
+            last_err = r.text
+        except Exception as e:
+            last_err = str(e)
+        if attempt < 2:
+            time.sleep(0.8)
+    return (False, last_err)
 
 def dispatch_order(info):
     oid = info["oid"]
@@ -1091,17 +1100,26 @@ elif SS.active_tab == "📦 Orders":
                     st.error("Enter name and 10-digit number.")
                 else:
                     pc = str(random.randint(1000, 9999))
-                    SS.generated_pin = pc
                     SS.pending_phone = dgts
                     SS.customer_name = name_in.strip()
                     om = "Pakadarpana Verification PIN: *" + pc + "*"
-                    ok, mode = send_whatsapp_text(dgts, om)
-                    if mode == "DEMO_MODE_ACTIVE":
-                        st.info("Demo Mode PIN: " + pc)
-                    elif ok:
-                        st.success("PIN sent to WhatsApp +" + dgts)
+                    with st.spinner("Sending 4-Digit PIN to your WhatsApp..."):
+                        ok, _ = send_whatsapp_text(dgts, om)
+                    if ok:
+                        SS.generated_pin = pc
+                        st.success(
+                            "✅ 4-Digit PIN sent to your WhatsApp (+"
+                            + dgts
+                            + "). Please check WhatsApp and enter it below."
+                        )
                     else:
-                        st.info("Verification PIN: " + pc)
+                        SS.generated_pin = None
+                        st.error(
+                            "⚠️ Unable to send PIN to WhatsApp right now. "
+                            "Please check your 10-digit WhatsApp number and "
+                            "click 'Send 4-Digit PIN' again (or contact "
+                            "9880809800 / 9019687566 for help)."
+                        )
 
             if SS.generated_pin:
                 st.divider()
@@ -1600,3 +1618,12 @@ with f_right:
                     st.rerun()
                 else:
                     st.error("Invalid Admin Password.")
+
+st.markdown(
+    "<div style='text-align:center;color:#5d4037;font-size:13px;"
+    "padding:14px 8px 6px 8px;margin-top:8px;border-top:1px solid #e0d6cc;'>"
+    "&copy; Skanda Kamadhenu Estates LLP, all rights reserved. "
+    "Contact <b>8618628460</b> / <b>9019687566</b> for help"
+    "</div>",
+    unsafe_allow_html=True,
+)
